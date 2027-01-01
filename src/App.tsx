@@ -416,6 +416,18 @@ export default function App() {
     [durationSec],
   );
 
+  // Fullscreen cinema mode: controls wake on any input and fade away after
+  // three quiet seconds so only the film remains.
+  const wakeFullscreenControls = useCallback(() => {
+    setFullscreenControlsVisible(true);
+    if (fullscreenControlsTimerRef.current !== null) {
+      window.clearTimeout(fullscreenControlsTimerRef.current);
+    }
+    fullscreenControlsTimerRef.current = window.setTimeout(() => {
+      setFullscreenControlsVisible(false);
+    }, 3000);
+  }, []);
+
   const handleStepSeek = useCallback(
     (deltaSec: number) => {
       handleSeek(currentTimeSec + deltaSec);
@@ -496,18 +508,7 @@ export default function App() {
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // Fullscreen cinema mode: controls wake on any input and fade away after
-  // three quiet seconds so only the film remains.
-  const wakeFullscreenControls = useCallback(() => {
-    setFullscreenControlsVisible(true);
-    if (fullscreenControlsTimerRef.current !== null) {
-      window.clearTimeout(fullscreenControlsTimerRef.current);
-    }
-    fullscreenControlsTimerRef.current = window.setTimeout(() => {
-      setFullscreenControlsVisible(false);
-    }, 3000);
-  }, []);
-
+  // Fullscreen cinema mode: keep listeners in sync with fullscreen state.
   useEffect(() => {
     if (!isFullscreen) {
       setFullscreenControlsVisible(true);
