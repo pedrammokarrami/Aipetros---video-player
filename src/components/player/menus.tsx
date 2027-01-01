@@ -278,7 +278,7 @@ export const MoreMenu: React.FC<MoreMenuProps> = ({
   onLoadSubtitle,
   onClose,
 }) => (
-  <GlassMenu open onClose={onClose} title="More" align="right">
+  <GlassMenu open={open} onClose={onClose} title="More" align="right">
     <GlassMenuItem
       label="Load Video"
       icon={<Film className="h-3.5 w-3.5" aria-hidden="true" />}
