@@ -26,6 +26,8 @@ interface CinemaCanvasLayerProps {
   cinemaLookEnabled: boolean;
   /** Position to seek to once the engine resolves the media, if any. */
   resumeAtSec?: number;
+  /** 'fit' shows the complete picture (contain); 'fill' crops edges (cover). */
+  aspectMode?: 'fit' | 'fill';
   resilience: DeviceResilienceProfile;
   onTimeUpdate: (timeSec: number) => void;
   onDurationResolved: (durationSec: number) => void;
@@ -53,6 +55,7 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
   ambientIntensity,
   cinemaLookEnabled,
   resumeAtSec = 0,
+  aspectMode = 'fit',
   resilience,
   onTimeUpdate,
   onDurationResolved,
@@ -459,7 +462,9 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
             ref={videoRef}
             src={localVideoUrl}
             playsInline
-            className="h-full w-full object-cover will-change-transform"
+            className={`h-full w-full will-change-transform ${
+              aspectMode === 'fit' ? 'object-contain' : 'object-cover'
+            }`}
             style={{
               ...staticFramingStyle,
               filter: cinemaLookEnabled

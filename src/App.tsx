@@ -4,13 +4,11 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { X } from 'lucide-react';
 import { DEMO_CINEMA_FILMS } from './data/demoCinema';
 import type {
   ActiveControlLayer,
   AmbientColor,
   CinemaFilm,
-  DrawerTab,
   FilmIdentityCard,
   FramingPreset,
   IdentityQuestion,
@@ -30,18 +28,24 @@ import {
 } from './utils/quizEngine';
 import { CinemaCanvasLayer } from './components/CinemaCanvasLayer';
 import { InteractiveSubtitleBar } from './components/InteractiveSubtitleBar';
-import { MinimalTimelineBar } from './components/MinimalTimelineBar';
-import {
-  RadialOrbitMenu,
-  type RadialActionId,
-} from './components/RadialOrbitMenu';
-import { SpatialDrawer } from './components/SpatialDrawer';
-import { ChaptersSeekPanel } from './components/ChaptersSeekPanel';
-import { TokenInspectorCard } from './components/TokenInspectorCard';
 import { IdentityQuizOverlay } from './components/IdentityQuizOverlay';
+import { TokenInspectorCard } from './components/TokenInspectorCard';
 import { MicroFeedbackBadge } from './components/MicroFeedbackBadge';
 import { cuesToSrt, leavePlayer, readHandoff, savePosition } from './utils/handoff';
-import { GlassIconButton } from './components/glass/Glass';
+import { TopBar } from './components/player/TopBar';
+import { CenterTransport } from './components/player/CenterTransport';
+import { BottomControlBar } from './components/player/BottomControlBar';
+import {
+  MoreMenu,
+  SpeedMenu,
+  SubtitlesMenu,
+  TranscriptPanel,
+  ChaptersPanel,
+  FilmInfoPanel,
+  VolumeMenu,
+  type MenuId,
+} from './components/player/menus';
+import { SettingsPanel, type SettingsPage } from './components/player/SettingsPanel';
 
 // Neutral fallback palette and an offline-safe 1x1 plate used while a real
 // local file (not a demo reel) owns the stage, so ambient and poster effects
@@ -57,14 +61,22 @@ const NEUTRAL_PALETTE = {
 const TRANSPARENT_POSTER =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
+type StageZone = 'left' | 'center' | 'right';
+type RepeatMode = 'off' | 'one' | 'all';
+
 export default function App() {
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const seekCommandRef = useRef<((targetSec: number) => void) | null>(null);
   const previousTimeRef = useRef(0);
   const lastSavedSecondRef = useRef(-1);
-  const timelineTimerRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
-  const fullscreenControlsTimerRef = useRef<number | null>(null);
+  const activityBumpRef = useRef(0);
+  const lastTapRef = useRef<{ zone: StageZone; t: number }>({ zone: 'center', t: 0 });
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressFiredRef = useRef(false);
+  const prevSpeedRef = useRef(1);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const subInputRef = useRef<HTMLInputElement | null>(null);
 
   // The film PETROS -ART handed over when its Play button was pressed, if any.
   const [handoff] = useState(() => readHandoff());
@@ -142,6 +154,8 @@ export default function App() {
     };
   }, [activeFilm, localVideoUrl, embedUrl, localVideoName, handoff]);
 
+  const isDemoReel = !localVideoUrl && !embedUrl;
+
   // The handoff source is only persisted to when the handoff media itself is
   // the active stage — not while the user browses demo reels or loads another
   // local file over it.
@@ -164,17 +178,18 @@ export default function App() {
   const [isMuted, setIsMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [cleanModeDimmed, setCleanModeDimmed] = useState(false);
-  // Fullscreen cinema mode: every control fades away after 3 seconds of
-  // stillness; a tap on the picture brings them back for 3 seconds.
-  const [fullscreenControlsVisible, setFullscreenControlsVisible] = useState(true);
+  const [repeatMode, setRepeatMode] = useState<RepeatMode>('off');
+  const [loopA, setLoopA] = useState<number | null>(null);
+  const [loopB, setLoopB] = useState<number | null>(null);
 
-  // Auto-hidden ultra-thin timeline state (hidden by default during idle playback)
-  const [timelineRevealed, setTimelineRevealed] = useState(false);
-  const [isScrubbing, setIsScrubbing] = useState(false);
-  const [edgeHovering, setEdgeHovering] = useState(false);
+  // Controls auto-hide: every control fades after 3 quiet seconds of playback;
+  // any pointer or key input wakes them again.
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const [activityTick, setActivityTick] = useState(0);
 
   // Smart player capabilities
   const [framingPreset, setFramingPreset] = useState<FramingPreset>('off');
+  const [aspectMode, setAspectMode] = useState<'fit' | 'fill'>('fit');
   const [ambientGlowEnabled, setAmbientGlowEnabled] = useState(true);
   const [ambientIntensity, setAmbientIntensity] = useState(70);
   const [ambientColor, setAmbientColor] = useState<AmbientColor>({
@@ -194,10 +209,17 @@ export default function App() {
   const [activeSubtitleTrackId, setActiveSubtitleTrackId] = useState(
     activeFilm.subtitleTracks[0]?.id ?? '',
   );
+  const [subtitleScale, setSubtitleScale] = useState(1);
+  const [subtitleOffsetPx, setSubtitleOffsetPx] = useState(96);
+  const [subtitleBgOpacity, setSubtitleBgOpacity] = useState(0);
+  const [subtitleDelaySec, setSubtitleDelaySec] = useState(0);
 
-  // Exclusive control layer architecture: only one control layer active at any time
+  // Menus & panels (replaces the old tabbed drawer)
+  const [activeMenu, setActiveMenu] = useState<MenuId>('none');
+  const [settingsPage, setSettingsPage] = useState<SettingsPage>('root');
+
+  // Interrupt layers: word inspector and شناسنامه quiz only.
   const [activeLayer, setActiveLayer] = useState<ActiveControlLayer>('none');
-  const [drawerTab, setDrawerTab] = useState<DrawerTab>('framing');
   const [selectedToken, setSelectedToken] = useState<SelectedTokenState | null>(
     null,
   );
@@ -223,15 +245,23 @@ export default function App() {
     }, 1450);
   }, []);
 
-  const revealTimelineBriefly = useCallback(() => {
-    setTimelineRevealed(true);
-    if (timelineTimerRef.current !== null) {
-      window.clearTimeout(timelineTimerRef.current);
-    }
-    timelineTimerRef.current = window.setTimeout(() => {
-      setTimelineRevealed(false);
-    }, 2400);
+  const wakeControls = useCallback(() => {
+    setControlsVisible(true);
+    setActivityTick((t) => t + 1);
   }, []);
+
+  const openMenu = useCallback(
+    (menu: MenuId) => {
+      setActiveMenu(menu);
+      if (menu === 'settings') {
+        setSettingsPage('root');
+      }
+      wakeControls();
+    },
+    [wakeControls],
+  );
+
+  const closeMenu = useCallback(() => setActiveMenu('none'), []);
 
   // Detect OS reduced-motion preference & hardware concurrency
   useEffect(() => {
@@ -266,18 +296,19 @@ export default function App() {
     return parseSubtitles(track.rawContent, presentationFilm.annotations);
   }, [presentationFilm, activeSubtitleTrackId, customSubtitleRaw]);
 
+  // The delay shifts cue timing: +0.5s shows each cue half a second later.
   const activeCue = useMemo(
-    () => findActiveCue(parsedCues, currentTimeSec),
-    [parsedCues, currentTimeSec],
+    () => findActiveCue(parsedCues, currentTimeSec - subtitleDelaySec),
+    [parsedCues, currentTimeSec, subtitleDelaySec],
   );
 
   useEffect(() => {
     return () => {
-      if (timelineTimerRef.current !== null) {
-        window.clearTimeout(timelineTimerRef.current);
-      }
       if (feedbackTimerRef.current !== null) {
         window.clearTimeout(feedbackTimerRef.current);
+      }
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
       }
     };
   }, []);
@@ -291,15 +322,40 @@ export default function App() {
     };
   }, [localVideoUrl]);
 
-  // Layer switching helpers enforcing strict single-active-layer rule
-  const openDrawer = useCallback((tab: DrawerTab) => {
-    setSelectedToken(null);
-    setActiveQuizQuestion(null);
-    setQuizEvaluation(null);
-    setDrawerTab(tab);
-    setActiveLayer('drawer');
-  }, []);
+  // Wake controls on any pointer or key input (throttled)
+  useEffect(() => {
+    const onActivity = () => {
+      const now = Date.now();
+      if (now - activityBumpRef.current > 300) {
+        activityBumpRef.current = now;
+        wakeControls();
+      }
+    };
+    window.addEventListener('pointerdown', onActivity);
+    window.addEventListener('pointermove', onActivity);
+    window.addEventListener('keydown', onActivity);
+    return () => {
+      window.removeEventListener('pointerdown', onActivity);
+      window.removeEventListener('pointermove', onActivity);
+      window.removeEventListener('keydown', onActivity);
+    };
+  }, [wakeControls]);
 
+  // Auto-hide after three quiet seconds, only while playing with no menu open
+  useEffect(() => {
+    if (!controlsVisible) {
+      return;
+    }
+    if (!isPlaying || activeMenu !== 'none' || activeLayer !== 'none') {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setControlsVisible(false);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [controlsVisible, isPlaying, activeMenu, activeLayer, activityTick]);
+
+  // Layer switching helpers (word inspector & quiz remain interrupt layers)
   const dismissActiveLayer = useCallback(() => {
     if (activeLayer === 'identity-quiz') {
       setActiveQuizQuestion(null);
@@ -356,12 +412,20 @@ export default function App() {
     [presentationFilm.quizQuestions, completedQuizIds, isPlaying, showFeedback],
   );
 
-  // Playback clock updates & automatic mid-playback شناسنامه Check cue trigger
+  // Playback clock updates, A–B loop, position persistence & quiz trigger
   const handleTimeUpdate = useCallback(
     (nextTimeSec: number) => {
       const prevTimeSec = previousTimeRef.current;
       previousTimeRef.current = nextTimeSec;
       setCurrentTimeSec(nextTimeSec);
+
+      // A–B loop: jump back to A whenever playback reaches B.
+      if (loopA !== null && loopB !== null && loopB > loopA && nextTimeSec >= loopB) {
+        previousTimeRef.current = loopA;
+        setCurrentTimeSec(loopA);
+        seekCommandRef.current?.(loopA);
+        return;
+      }
 
       // Remember where the film is, so PETROS -ART continues from the same
       // second. Only writes once the engine reports time at or past the
@@ -378,7 +442,7 @@ export default function App() {
         }
       }
 
-      if (!external && activeLayer === 'none' && isPlaying) {
+      if (activeLayer === 'none' && isPlaying) {
         const triggered = findTriggeredQuizCue(
           presentationFilm.quizQuestions,
           prevTimeSec,
@@ -396,13 +460,14 @@ export default function App() {
       }
     },
     [
-      presentationFilm.quizQuestions,
-      activeLayer,
-      completedQuizIds,
-      isPlaying,
-      external,
+      loopA,
+      loopB,
       activeHandoffSrc,
       durationSec,
+      activeLayer,
+      isPlaying,
+      presentationFilm.quizQuestions,
+      completedQuizIds,
     ],
   );
 
@@ -416,52 +481,24 @@ export default function App() {
     [durationSec],
   );
 
-  // Fullscreen cinema mode: controls wake on any input and fade away after
-  // three quiet seconds so only the film remains.
-  const wakeFullscreenControls = useCallback(() => {
-    setFullscreenControlsVisible(true);
-    if (fullscreenControlsTimerRef.current !== null) {
-      window.clearTimeout(fullscreenControlsTimerRef.current);
-    }
-    fullscreenControlsTimerRef.current = window.setTimeout(() => {
-      setFullscreenControlsVisible(false);
-    }, 3000);
-  }, []);
+  const togglePlay = useCallback(() => {
+    setIsPlaying((prev) => {
+      showFeedback(!prev ? 'Playing' : 'Paused');
+      return !prev;
+    });
+    wakeControls();
+  }, [showFeedback, wakeControls]);
 
   const handleStepSeek = useCallback(
     (deltaSec: number) => {
       handleSeek(currentTimeSec + deltaSec);
-      revealTimelineBriefly();
+      wakeControls();
       showFeedback(deltaSec > 0 ? `+${deltaSec}s` : `${deltaSec}s`);
     },
-    [currentTimeSec, handleSeek, revealTimelineBriefly, showFeedback],
+    [currentTimeSec, handleSeek, wakeControls, showFeedback],
   );
 
-  const handleStageTap = useCallback(() => {
-    // In fullscreen with controls hidden, a tap first brings the controls
-    // back for 3 seconds instead of pausing the film.
-    if (isFullscreen && !fullscreenControlsVisible) {
-      wakeFullscreenControls();
-      return;
-    }
-    setIsPlaying((prev) => {
-      const next = !prev;
-      showFeedback(next ? 'Playing' : 'Paused');
-      return next;
-    });
-    revealTimelineBriefly();
-    if (isFullscreen) {
-      wakeFullscreenControls();
-    }
-  }, [
-    isFullscreen,
-    fullscreenControlsVisible,
-    revealTimelineBriefly,
-    showFeedback,
-    wakeFullscreenControls,
-  ]);
-
-  const handleToggleFullscreenOrClean = useCallback(async () => {
+  const handleToggleFullscreen = useCallback(async () => {
     const container = stageContainerRef.current;
     if (!container) {
       return;
@@ -475,6 +512,7 @@ export default function App() {
     try {
       if (!document.fullscreenElement && container.requestFullscreen) {
         // Cinema mode: video only, landscape where the device allows it.
+        setActiveMenu('none');
         setActiveLayer('none');
         await container.requestFullscreen();
         void lockableOrientation?.lock?.('landscape').catch(() => {
@@ -508,81 +546,29 @@ export default function App() {
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // Fullscreen cinema mode: keep listeners in sync with fullscreen state.
-  useEffect(() => {
-    if (!isFullscreen) {
-      setFullscreenControlsVisible(true);
-      if (fullscreenControlsTimerRef.current !== null) {
-        window.clearTimeout(fullscreenControlsTimerRef.current);
-        fullscreenControlsTimerRef.current = null;
-      }
-      return;
-    }
-    wakeFullscreenControls();
-    const onActivity = () => wakeFullscreenControls();
-    window.addEventListener('pointerdown', onActivity);
-    window.addEventListener('pointermove', onActivity);
-    window.addEventListener('keydown', onActivity);
-    return () => {
-      window.removeEventListener('pointerdown', onActivity);
-      window.removeEventListener('pointermove', onActivity);
-      window.removeEventListener('keydown', onActivity);
-      if (fullscreenControlsTimerRef.current !== null) {
-        window.clearTimeout(fullscreenControlsTimerRef.current);
-        fullscreenControlsTimerRef.current = null;
-      }
-    };
-  }, [isFullscreen, wakeFullscreenControls]);
-
-  // Wire the 6 Radial Arc actions cleanly
-  const handleSelectRadialAction = useCallback(
-    (action: RadialActionId) => {
-      if (action === 'identity') {
-        handleTriggerQuiz();
-        return;
-      }
-      if (action === 'studio') {
-        openDrawer('framing');
-        return;
-      }
-      if (action === 'subtitles') {
-        openDrawer('subtitles');
-        return;
-      }
-      if (action === 'audio') {
-        openDrawer('tracks');
-        return;
-      }
-      if (action === 'chapters') {
-        setSelectedToken(null);
-        setActiveQuizQuestion(null);
-        setActiveLayer('chapters');
-        return;
-      }
-      if (action === 'fullscreen') {
-        setActiveLayer('none');
-        void handleToggleFullscreenOrClean();
-      }
-    },
-    [handleToggleFullscreenOrClean, handleTriggerQuiz, openDrawer],
-  );
-
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') {
         if (e.key === 'Escape') {
-          dismissActiveLayer();
+          (e.target as HTMLElement).blur();
+          closeMenu();
         }
         return;
       }
 
       if (e.key === 'Escape') {
+        if (activeMenu !== 'none') {
+          e.preventDefault();
+          closeMenu();
+          return;
+        }
         if (activeLayer !== 'none') {
           e.preventDefault();
           dismissActiveLayer();
         }
+        // Fullscreen exit is handled natively by the browser.
         return;
       }
 
@@ -592,7 +578,7 @@ export default function App() {
 
       if (e.key === ' ') {
         e.preventDefault();
-        handleStageTap();
+        togglePlay();
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         handleStepSeek(-10);
@@ -609,12 +595,23 @@ export default function App() {
           showFeedback(!s ? 'Subtitles On' : 'Subtitles Off');
           return !s;
         });
+      } else if (e.key.toLowerCase() === 'f') {
+        void handleToggleFullscreen();
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeLayer, dismissActiveLayer, handleStageTap, handleStepSeek, showFeedback]);
+  }, [
+    activeMenu,
+    activeLayer,
+    closeMenu,
+    dismissActiveLayer,
+    togglePlay,
+    handleStepSeek,
+    handleToggleFullscreen,
+    showFeedback,
+  ]);
 
   const handleSelectFilm = useCallback(
     (filmId: string) => {
@@ -636,15 +633,17 @@ export default function App() {
       setCurrentTimeSec(0);
       seekCommandRef.current?.(0);
       setCompletedQuizIds(new Set());
+      setActiveMenu('none');
       setAmbientColor({
         r: next.basePalette.r,
         g: next.basePalette.g,
         b: next.basePalette.b,
       });
       setIsPlaying(true);
+      wakeControls();
       showFeedback(`Loaded ${next.identity.title}`);
     },
-    [localVideoUrl, showFeedback],
+    [localVideoUrl, showFeedback, wakeControls],
   );
 
   const handleSelectQuizAnswer = useCallback(
@@ -703,13 +702,16 @@ export default function App() {
       setQuizEvaluation(null);
       setActiveAudioTrackId('session-default-audio');
       setActiveSubtitleTrackId('');
+      setSubtitlesEnabled(true);
       setAmbientColor({ r: NEUTRAL_PALETTE.r, g: NEUTRAL_PALETTE.g, b: NEUTRAL_PALETTE.b });
+      setActiveMenu('none');
       setIsPlaying(true);
+      wakeControls();
       // Duration and play state are confirmed by the engine via metadata
       // events, so nothing is announced as playing before it plays.
       showFeedback(`Loading ${file.name}`);
     },
-    [localVideoUrl, showFeedback],
+    [localVideoUrl, showFeedback, wakeControls],
   );
 
   const handleUploadLocalSubtitle = useCallback(
@@ -717,25 +719,94 @@ export default function App() {
       const text = await file.text();
       setCustomSubtitleRaw(text);
       setSubtitlesEnabled(true);
+      setActiveMenu('none');
+      wakeControls();
       showFeedback(`Loaded ${file.name}`);
     },
-    [showFeedback],
+    [showFeedback, wakeControls],
   );
 
-  const sidePanelOpen = activeLayer === 'drawer' || activeLayer === 'chapters';
-  const showTimeline = timelineRevealed || isScrubbing || edgeHovering;
-  // In fullscreen cinema mode everything but the film disappears after 3s.
-  const fullscreenControlsHidden = isFullscreen && !fullscreenControlsVisible;
+  // --- Stage gestures -------------------------------------------------------
+
+  const handleStagePointerDown = useCallback(
+    (_zone: StageZone) => {
+      longPressFiredRef.current = false;
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+      }
+      longPressTimerRef.current = window.setTimeout(() => {
+        if (!isPlaying) {
+          return;
+        }
+        longPressFiredRef.current = true;
+        prevSpeedRef.current = playbackSpeed;
+        setPlaybackSpeed(2);
+        showFeedback('2× speed');
+      }, 450);
+    },
+    [isPlaying, playbackSpeed, showFeedback],
+  );
+
+  const handleStagePointerCancel = useCallback(() => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressFiredRef.current = false;
+  }, []);
+
+  const handleStagePointerUp = useCallback(
+    (zone: StageZone) => {
+      if (longPressTimerRef.current !== null) {
+        window.clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+      if (longPressFiredRef.current) {
+        longPressFiredRef.current = false;
+        setPlaybackSpeed(prevSpeedRef.current || 1);
+        showFeedback('Speed restored');
+        return;
+      }
+
+      const now = Date.now();
+      const last = lastTapRef.current;
+      if (last.zone === zone && now - last.t < 300) {
+        lastTapRef.current = { zone: 'center', t: 0 };
+        wakeControls();
+        if (zone === 'left') {
+          handleStepSeek(-10);
+        } else if (zone === 'right') {
+          handleStepSeek(10);
+        } else {
+          togglePlay();
+        }
+        return;
+      }
+
+      lastTapRef.current = { zone, t: now };
+      // Single tap toggles the controls; the film keeps playing.
+      if (controlsVisible) {
+        setControlsVisible(false);
+      } else {
+        wakeControls();
+      }
+    },
+    [handleStepSeek, togglePlay, controlsVisible, wakeControls, showFeedback],
+  );
+
+  const sidePanelOpen = false;
+  const controlsHidden = !controlsVisible;
 
   return (
     <main
       ref={stageContainerRef}
       className="relative h-screen w-screen overflow-hidden bg-[#060608] select-none"
-      data-active-layer={activeLayer}
+      data-active-menu={activeMenu}
       data-playing={isPlaying ? 'true' : 'false'}
+      data-controls={controlsVisible ? 'visible' : 'hidden'}
       data-clean-dimmed={cleanModeDimmed ? 'true' : 'false'}
     >
-      {/* Layer 0: Decoupled 100% Full-Bleed Cinema Canvas (Zero top bar, zero bottom bar) */}
+      {/* Layer 0: Full-Bleed Cinema Canvas */}
       <CinemaCanvasLayer
         film={presentationFilm}
         localVideoUrl={localVideoUrl}
@@ -750,6 +821,7 @@ export default function App() {
         ambientGlowEnabled={ambientGlowEnabled}
         ambientIntensity={ambientIntensity}
         cinemaLookEnabled={cinemaLookEnabled}
+        aspectMode={aspectMode}
         // Only the handoff's own media resumes (direct file or embed); a
         // user-loaded file starts at zero.
         resumeAtSec={
@@ -767,35 +839,81 @@ export default function App() {
         }}
         onAmbientColorChange={setAmbientColor}
         onPlaybackEnded={() => {
-          handleSeek(0);
-          setIsPlaying(true);
+          if (repeatMode === 'off') {
+            setIsPlaying(false);
+            wakeControls();
+            showFeedback('Playback finished');
+          } else {
+            handleSeek(0);
+            setIsPlaying(true);
+            showFeedback(repeatMode === 'one' ? 'Repeating' : 'Replaying');
+          }
         }}
         seekCommandRef={seekCommandRef}
       />
 
-      {/* Close the player and return where it was opened from (icon only) */}
-      {!fullscreenControlsHidden ? (
-        <button
-          type="button"
-          onClick={leavePlayer}
-          aria-label="Close player"
-          className="glass-liquid glass-focus glass-enter fixed left-3 top-3 z-40 flex h-11 w-11 items-center justify-center rounded-full text-[#F5F4F0] transition active:scale-95"
-          style={{ top: 'max(12px, env(safe-area-inset-top))', left: 'max(12px, env(safe-area-inset-left))' }}
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+      {/* Floating glass top bar */}
+      {!controlsHidden ? (
+        <TopBar
+          title={localVideoName ?? presentationFilm.identity.title}
+          onClose={leavePlayer}
+          onMore={() => openMenu('more')}
+          showFullscreen={Boolean(embedUrl)}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={() => void handleToggleFullscreen()}
+        />
       ) : null}
 
-      {/* Fullscreen toggle lives in the standard bottom control bar */}
-
-      {/* Tap-stage to play/pause & briefly reveal ultra-thin playhead */}
-      {activeLayer === 'none' && !embedUrl ? (
-        <button
-          type="button"
-          aria-label={isPlaying ? 'Pause playback on canvas' : 'Resume playback on canvas'}
-          onClick={handleStageTap}
-          className="absolute inset-0 z-10 cursor-pointer bg-transparent focus:outline-none"
+      {/* Centered transport controls */}
+      {!embedUrl && controlsVisible ? (
+        <CenterTransport
+          isPlaying={isPlaying}
+          onTogglePlay={togglePlay}
+          onStepSeek={handleStepSeek}
         />
+      ) : null}
+
+      {/* Standard bottom control bar */}
+      {!embedUrl && controlsVisible ? (
+        <BottomControlBar
+          currentTimeSec={currentTimeSec}
+          durationSec={durationSec}
+          volume={volume}
+          isMuted={isMuted}
+          playbackSpeed={playbackSpeed}
+          subtitlesOn={subtitlesEnabled && parsedCues.length > 0}
+          isFullscreen={isFullscreen}
+          onSeek={handleSeek}
+          onVolumeMenu={() => openMenu('volume')}
+          onSubtitlesMenu={() => openMenu('subtitles')}
+          onSpeedMenu={() => openMenu('speed')}
+          onSettings={() => openMenu('settings')}
+          onToggleFullscreen={() => void handleToggleFullscreen()}
+        />
+      ) : null}
+
+      {/* Stage tap zones (single tap reveals/hides controls; double taps seek; long-press 2×) */}
+      {!embedUrl && activeMenu === 'none' && activeLayer === 'none' ? (
+        <div className="absolute inset-0 z-10 grid grid-cols-3">
+          {(['left', 'center', 'right'] as const).map((zone) => (
+            <button
+              key={zone}
+              type="button"
+              aria-label={
+                zone === 'center'
+                  ? 'Toggle playback or controls'
+                  : zone === 'left'
+                    ? 'Double tap to seek back'
+                    : 'Double tap to seek forward'
+              }
+              className="h-full cursor-pointer focus:outline-none"
+              onPointerDown={() => handleStagePointerDown(zone)}
+              onPointerUp={() => handleStagePointerUp(zone)}
+              onPointerCancel={handleStagePointerCancel}
+              onContextMenu={(e) => e.preventDefault()}
+            />
+          ))}
+        </div>
       ) : null}
 
       {/* Ultra-Clean Optional Interactive Subtitles */}
@@ -809,73 +927,147 @@ export default function App() {
         drawerOpen={sidePanelOpen}
         selectedTokenId={selectedToken?.token.id ?? null}
         onSelectToken={handleSelectToken}
+        scale={subtitleScale}
+        bottomOffsetPx={subtitleOffsetPx}
+        backgroundOpacity={subtitleBgOpacity}
       />
 
-      {/* Ultra-Thin Auto-Hidden Edge Timeline (hidden during idle playback) */}
-      <MinimalTimelineBar
-        currentTimeSec={currentTimeSec}
-        durationSec={durationSec}
-        visible={showTimeline && activeLayer === 'none' && !fullscreenControlsHidden}
-        isFullscreen={isFullscreen}
-        onToggleFullscreen={() => {
-          setActiveLayer('none');
-          void handleToggleFullscreenOrClean();
-        }}
-        drawerOpen={sidePanelOpen}
-        onSeek={(sec) => {
-          handleSeek(sec);
-          revealTimelineBriefly();
-        }}
-        onScrubStart={() => setIsScrubbing(true)}
-        onScrubEnd={() => {
-          setIsScrubbing(false);
-          revealTimelineBriefly();
-        }}
-        onEdgeHover={setEdgeHovering}
-      />
-
-      {/* Single Floating Glassmorphic FAB + Radial/Orbital 6-Node Menu */}
-      {!fullscreenControlsHidden && (activeLayer === 'none' || activeLayer === 'radial') ? (
-        <RadialOrbitMenu
-          isOpen={activeLayer === 'radial'}
-          isCleanDimmed={cleanModeDimmed}
-          isFullscreen={isFullscreen}
-          ambientColor={ambientColor}
-          useBlur={resilience.shouldUseBlur}
-          reducedMotion={resilience.prefersReducedMotion}
-          onToggle={() =>
-            setActiveLayer((cur) => (cur === 'radial' ? 'none' : 'radial'))
+      {/* Focused glass menus */}
+      <VolumeMenu
+        open={activeMenu === 'volume'}
+        volume={volume}
+        isMuted={isMuted}
+        onVolumeChange={(v) => {
+          setVolume(v);
+          if (v > 0 && isMuted) {
+            setIsMuted(false);
           }
-          onClose={() => setActiveLayer('none')}
-          onSelectAction={handleSelectRadialAction}
+        }}
+        onToggleMute={() =>
+          setIsMuted((m) => {
+            showFeedback(!m ? 'Muted' : 'Audio Restored');
+            return !m;
+          })
+        }
+        onClose={closeMenu}
+      />
+
+      {activeMenu === 'subtitles' ? (
+        <SubtitlesMenu
+          tracks={presentationFilm.subtitleTracks}
+          customActive={Boolean(customSubtitleRaw)}
+          subtitlesEnabled={subtitlesEnabled}
+          activeSubtitleTrackId={activeSubtitleTrackId}
+          onSelectTrack={(trackId) => {
+            if (trackId === 'custom') {
+              setSubtitlesEnabled(true);
+            } else {
+              setCustomSubtitleRaw(null);
+              setActiveSubtitleTrackId(trackId);
+              setSubtitlesEnabled(true);
+            }
+            closeMenu();
+            wakeControls();
+          }}
+          onDisable={() => {
+            setSubtitlesEnabled(false);
+            closeMenu();
+            wakeControls();
+          }}
+          onAddFile={() => subInputRef.current?.click()}
+          onOpenSettings={() => {
+            setSettingsPage('subtitles');
+            setActiveMenu('settings');
+          }}
+          onClose={closeMenu}
         />
       ) : null}
 
-      {/* Exclusive Active Tool Layer: Docked Spatial Studio / Subtitles / Tracks / Identity Drawer */}
-      <SpatialDrawer
-        isOpen={activeLayer === 'drawer'}
-        activeTab={drawerTab}
-        films={DEMO_CINEMA_FILMS}
-        activeFilm={presentationFilm}
-        isDemoReel={!localVideoUrl && !embedUrl}
-        localVideoName={localVideoName}
-        cues={parsedCues}
+      {activeMenu === 'speed' ? (
+        <SpeedMenu
+          playbackSpeed={playbackSpeed}
+          onSelectSpeed={(speed) => {
+            setPlaybackSpeed(speed);
+            showFeedback(`Speed · ${speed}x`);
+            closeMenu();
+          }}
+          onCustomSpeed={setPlaybackSpeed}
+          onClose={closeMenu}
+        />
+      ) : null}
+
+      <MoreMenu
+        open={activeMenu === 'more'}
+        isDemoReel={isDemoReel}
+        demoFilms={DEMO_CINEMA_FILMS}
+        activeFilmId={activeFilmId}
+        repeatMode={repeatMode}
+        loopA={loopA}
+        loopB={loopB}
         currentTimeSec={currentTimeSec}
+        onSelectFilm={handleSelectFilm}
+        onOpenChapters={() => openMenu('chapters')}
+        onOpenTranscript={() => openMenu('transcript')}
+        onOpenInfo={() => openMenu('info')}
+        onSetRepeat={(mode) => {
+          setRepeatMode(mode);
+          showFeedback(
+            mode === 'off' ? 'Repeat Off' : mode === 'one' ? 'Repeat One' : 'Repeat All',
+          );
+        }}
+        onSetLoopA={() => {
+          setLoopA(currentTimeSec);
+          showFeedback(`Loop A · ${formatSmpteTimecode(currentTimeSec)}`);
+        }}
+        onSetLoopB={() => {
+          if (loopA !== null && currentTimeSec <= loopA) {
+            showFeedback('Loop B must be after A');
+            return;
+          }
+          setLoopB(currentTimeSec);
+          showFeedback(`Loop B · ${formatSmpteTimecode(currentTimeSec)}`);
+        }}
+        onClearLoop={() => {
+          setLoopA(null);
+          setLoopB(null);
+          showFeedback('A–B loop cleared');
+        }}
+        onLoadVideo={() => videoInputRef.current?.click()}
+        onLoadSubtitle={() => subInputRef.current?.click()}
+        onClose={closeMenu}
+      />
+
+      <SettingsPanel
+        open={activeMenu === 'settings'}
+        page={settingsPage}
+        onPage={setSettingsPage}
+        onClose={closeMenu}
+        playbackSpeed={playbackSpeed}
         framingPreset={framingPreset}
         ambientGlowEnabled={ambientGlowEnabled}
         ambientIntensity={ambientIntensity}
-        ambientColor={ambientColor}
         cinemaLookEnabled={cinemaLookEnabled}
         lowSpecOverride={lowSpecOverride}
-        resilience={resilience}
-        playbackSpeed={playbackSpeed}
-        subtitlesEnabled={subtitlesEnabled}
+        aspectMode={aspectMode}
+        volume={volume}
+        isMuted={isMuted}
+        audioTracks={presentationFilm.audioTracks}
         activeAudioTrackId={activeAudioTrackId}
+        isDemoReel={isDemoReel}
+        subtitleTracks={presentationFilm.subtitleTracks}
+        customActive={Boolean(customSubtitleRaw)}
         activeSubtitleTrackId={activeSubtitleTrackId}
-        completedQuizIds={completedQuizIds}
-        onSelectTab={setDrawerTab}
-        onClose={dismissActiveLayer}
-        onSelectFilm={handleSelectFilm}
+        subtitlesEnabled={subtitlesEnabled}
+        subtitleScale={subtitleScale}
+        subtitleOffsetPx={subtitleOffsetPx}
+        subtitleBgOpacity={subtitleBgOpacity}
+        subtitleDelaySec={subtitleDelaySec}
+        repeatMode={repeatMode}
+        onSelectSpeed={(speed) => {
+          setPlaybackSpeed(speed);
+          showFeedback(`Speed · ${speed}x`);
+        }}
+        onOpenSpeedMenu={() => openMenu('speed')}
         onSelectFraming={(preset) => {
           setFramingPreset(preset);
           showFeedback(
@@ -890,7 +1082,7 @@ export default function App() {
             return !prev;
           });
         }}
-        onAmbientIntensityChange={setAmbientIntensity}
+        onAmbientIntensity={setAmbientIntensity}
         onToggleCinemaLook={() => {
           setCinemaLookEnabled((prev) => {
             showFeedback(!prev ? 'Cinema Look On' : 'Cinema Look Off');
@@ -899,97 +1091,13 @@ export default function App() {
         }}
         onToggleLowSpec={() => {
           setLowSpecOverride((prev) => {
-            showFeedback(!prev ? 'Low-Spec Eco Mode On' : 'Auto Hardware Mode');
+            showFeedback(!prev ? 'Performance Mode On' : 'Auto Hardware Mode');
             return !prev;
           });
         }}
-        onToggleSubtitles={() => {
-          setSubtitlesEnabled((prev) => {
-            showFeedback(!prev ? 'Subtitles Visible' : 'Subtitles Hidden');
-            return !prev;
-          });
-        }}
-        onSelectSpeed={(speed) => {
-          setPlaybackSpeed(speed);
-          showFeedback(`Speed · ${speed}x`);
-        }}
-        onSelectAudioTrack={(trackId) => {
-          setActiveAudioTrackId(trackId);
-          const found = presentationFilm.audioTracks.find((t) => t.id === trackId);
-          if (found) {
-            showFeedback(`Audio · ${found.label}`);
-          }
-        }}
-        onSelectSubtitleTrack={(trackId) => {
-          setCustomSubtitleRaw(null);
-          setActiveSubtitleTrackId(trackId);
-          setSubtitlesEnabled(true);
-          const found = presentationFilm.subtitleTracks.find(
-            (t) => t.id === trackId,
-          );
-          if (found) {
-            showFeedback(`Subtitles · ${found.label}`);
-          }
-        }}
-        onJumpToTime={(sec) => {
-          handleSeek(sec);
-          showFeedback(`Jumped to ${formatSmpteTimecode(sec)}`);
-        }}
-        onInspectToken={handleSelectToken}
-        onTriggerManualQuiz={handleTriggerQuiz}
-        onUploadLocalVideo={handleUploadLocalVideo}
-        onUploadLocalSubtitle={handleUploadLocalSubtitle}
-        onApplyCustomSubtitleText={(raw) => {
-          setCustomSubtitleRaw(raw);
-          setSubtitlesEnabled(true);
-          showFeedback('Applied custom SRT/VTT track');
-        }}
-        onClearLocalMedia={() => {
-          if (localVideoUrl) {
-            URL.revokeObjectURL(localVideoUrl);
-          }
-          setLocalVideoUrl(null);
-          setLocalVideoName(null);
-          setCustomSubtitleRaw(null);
-          setDurationSec(activeFilm.identity.runtimeSec);
-          lastSavedSecondRef.current = -1;
-          resumeBaselineRef.current = 0;
-          setCompletedQuizIds(new Set());
-          setActiveAudioTrackId(activeFilm.audioTracks[0]?.id ?? '');
-          setActiveSubtitleTrackId(activeFilm.subtitleTracks[0]?.id ?? '');
-          setAmbientColor({
-            r: activeFilm.basePalette.r,
-            g: activeFilm.basePalette.g,
-            b: activeFilm.basePalette.b,
-          });
-          handleSeek(0);
-          showFeedback(`Restored ${activeFilm.identity.title}`);
-        }}
-      />
-
-      {/* Exclusive Active Tool Layer: Chapters & Seek Docked Panel */}
-      <ChaptersSeekPanel
-        isOpen={activeLayer === 'chapters'}
-        filmTitle={localVideoName ?? presentationFilm.identity.title}
-        isPlaying={isPlaying}
-        currentTimeSec={currentTimeSec}
-        durationSec={durationSec}
-        volume={volume}
-        isMuted={isMuted}
-        cues={parsedCues}
-        quizQuestions={presentationFilm.quizQuestions}
-        ambientColor={ambientColor}
-        useBlur={resilience.shouldUseBlur}
-        onTogglePlay={() =>
-          setIsPlaying((p) => {
-            showFeedback(!p ? 'Playing' : 'Paused');
-            return !p;
-          })
-        }
-        onStepSeek={handleStepSeek}
-        onSeek={(sec) => {
-          handleSeek(sec);
-          showFeedback(`Seek ${formatSmpteTimecode(sec)}`);
+        onSelectAspect={(mode) => {
+          setAspectMode(mode);
+          showFeedback(mode === 'fit' ? 'Aspect · Fit' : 'Aspect · Fill');
         }}
         onVolumeChange={(v) => {
           setVolume(v);
@@ -1003,11 +1111,90 @@ export default function App() {
             return !m;
           })
         }
-        onTriggerQuiz={(q) => handleTriggerQuiz(q)}
-        onClose={dismissActiveLayer}
+        onSelectAudioTrack={(trackId) => {
+          setActiveAudioTrackId(trackId);
+          const found = presentationFilm.audioTracks.find((t) => t.id === trackId);
+          if (found) {
+            showFeedback(`Audio · ${found.label}`);
+          }
+        }}
+        onSelectSubtitleTrack={(trackId) => {
+          if (trackId === 'custom') {
+            setSubtitlesEnabled(true);
+          } else {
+            setCustomSubtitleRaw(null);
+            setActiveSubtitleTrackId(trackId);
+            setSubtitlesEnabled(true);
+          }
+          const found = presentationFilm.subtitleTracks.find(
+            (t) => t.id === trackId,
+          );
+          if (found) {
+            showFeedback(`Subtitles · ${found.label}`);
+          }
+        }}
+        onDisableSubtitles={() => {
+          setSubtitlesEnabled(false);
+          showFeedback('Subtitles Off');
+        }}
+        onAddSubtitleFile={() => subInputRef.current?.click()}
+        onSubtitleScale={setSubtitleScale}
+        onSubtitleOffset={setSubtitleOffsetPx}
+        onSubtitleBg={setSubtitleBgOpacity}
+        onSubtitleDelay={setSubtitleDelaySec}
+        onResetSubtitleStyle={() => {
+          setSubtitleScale(1);
+          setSubtitleOffsetPx(96);
+          setSubtitleBgOpacity(0);
+          setSubtitleDelaySec(0);
+          showFeedback('Subtitle settings reset');
+        }}
+        onSetRepeat={(mode) => {
+          setRepeatMode(mode);
+          showFeedback(
+            mode === 'off' ? 'Repeat Off' : mode === 'one' ? 'Repeat One' : 'Repeat All',
+          );
+        }}
       />
 
-      {/* Exclusive Active Tool Layer: Interactive Word/Phrase Inspector */}
+      <TranscriptPanel
+        open={activeMenu === 'transcript'}
+        cues={parsedCues}
+        currentTimeSec={currentTimeSec}
+        onJump={(sec) => {
+          handleSeek(sec);
+          closeMenu();
+          showFeedback(`Jumped to ${formatSmpteTimecode(sec)}`);
+        }}
+        onInspectToken={handleSelectToken}
+        onClose={closeMenu}
+      />
+
+      <ChaptersPanel
+        open={activeMenu === 'chapters'}
+        cues={parsedCues}
+        quizQuestions={presentationFilm.quizQuestions}
+        completedQuizIds={completedQuizIds}
+        currentTimeSec={currentTimeSec}
+        onSeek={(sec) => {
+          handleSeek(sec);
+          closeMenu();
+          showFeedback(`Seek ${formatSmpteTimecode(sec)}`);
+        }}
+        onTriggerQuiz={(q) => {
+          setActiveMenu('none');
+          handleTriggerQuiz(q);
+        }}
+        onClose={closeMenu}
+      />
+
+      <FilmInfoPanel
+        open={activeMenu === 'info'}
+        film={presentationFilm}
+        onClose={closeMenu}
+      />
+
+      {/* Exclusive interrupt layers: word inspector & شناسنامه quiz */}
       <TokenInspectorCard
         selected={activeLayer === 'token-inspector' ? selectedToken : null}
         ambientColor={ambientColor}
@@ -1023,7 +1210,6 @@ export default function App() {
         onClose={dismissActiveLayer}
       />
 
-      {/* Exclusive Active Tool Layer: Mid-Playback شناسنامه Identity Quiz */}
       <IdentityQuizOverlay
         question={activeLayer === 'identity-quiz' ? activeQuizQuestion : null}
         identity={presentationFilm.identity}
@@ -1040,6 +1226,34 @@ export default function App() {
       <MicroFeedbackBadge
         message={feedbackMessage}
         lowSpec={!resilience.shouldUseBlur}
+      />
+
+      {/* Hidden file inputs for Load Video / Load Subtitle */}
+      <input
+        ref={videoInputRef}
+        type="file"
+        accept="video/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            handleUploadLocalVideo(file);
+          }
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={subInputRef}
+        type="file"
+        accept=".srt,.vtt,text/vtt,text/plain"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            void handleUploadLocalSubtitle(file);
+          }
+          e.target.value = '';
+        }}
       />
     </main>
   );
