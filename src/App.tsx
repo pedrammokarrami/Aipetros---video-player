@@ -208,13 +208,13 @@ export default function App() {
   const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
   const [screenLocked, setScreenLocked] = useState(false);
-  // Demo-reel checkpoints auto-trigger during playback; the user can switch
-  // this off and run quizzes only from Chapters / the ⋯ menu.
+  // Demo-reel checkpoints: off by default — quizzes never interrupt the film
+  // on their own; they run from Chapters or the ⋯ menu.
   const [autoQuizzes, setAutoQuizzes] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('petros-player.auto-quizzes') !== 'false';
+      return localStorage.getItem('petros-player.auto-quizzes.v2') === 'true';
     } catch {
-      return true;
+      return false;
     }
   });
   const [realAudio, setRealAudio] = useState<{
@@ -365,7 +365,7 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('petros-player.auto-quizzes', autoQuizzes ? 'true' : 'false');
+      localStorage.setItem('petros-player.auto-quizzes.v2', autoQuizzes ? 'true' : 'false');
     } catch {
       /* preference not writable */
     }
