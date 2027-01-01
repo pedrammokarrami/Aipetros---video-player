@@ -226,6 +226,8 @@ interface MoreMenuProps {
   sleepRemainingLabel: string | null;
   screenLocked: boolean;
   pipAvailable: boolean;
+  autoQuizzes: boolean;
+  onToggleAutoQuizzes: () => void;
   onSelectFilm: (filmId: string) => void;
   onOpenPlaylist: () => void;
   onOpenChapters: () => void;
@@ -257,6 +259,8 @@ export const MoreMenu: React.FC<MoreMenuProps> = ({
   sleepRemainingLabel,
   screenLocked,
   pipAvailable,
+  autoQuizzes,
+  onToggleAutoQuizzes,
   onSelectFilm,
   onOpenPlaylist,
   onOpenChapters,
@@ -345,6 +349,20 @@ export const MoreMenu: React.FC<MoreMenuProps> = ({
             onClick={() => onSelectFilm(film.id)}
           />
         ))}
+      </GlassMenuSection>
+    ) : null}
+
+    {isDemoReel ? (
+      <GlassMenuSection label="Interactive Checkpoints">
+        <GlassMenuItem
+          label="Auto-trigger during playback"
+          selected={autoQuizzes}
+          onClick={onToggleAutoQuizzes}
+        />
+        <GlassMenuNote>
+          When off, quizzes only run from Chapters or this menu — they never
+          interrupt the film on their own.
+        </GlassMenuNote>
       </GlassMenuSection>
     ) : null}
 

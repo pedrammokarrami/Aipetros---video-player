@@ -208,6 +208,15 @@ export default function App() {
   const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
   const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
   const [screenLocked, setScreenLocked] = useState(false);
+  // Demo-reel checkpoints auto-trigger during playback; the user can switch
+  // this off and run quizzes only from Chapters / the ⋯ menu.
+  const [autoQuizzes, setAutoQuizzes] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('petros-player.auto-quizzes') !== 'false';
+    } catch {
+      return true;
+    }
+  });
   const [realAudio, setRealAudio] = useState<{
     supported: boolean;
     tracks: Array<{ id: number; label: string }>;
@@ -353,6 +362,14 @@ export default function App() {
       /* settings not writable */
     }
   }, [aiConfig]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('petros-player.auto-quizzes', autoQuizzes ? 'true' : 'false');
+    } catch {
+      /* preference not writable */
+    }
+  }, [autoQuizzes]);
 
   // The stage film: presentationFilm plus any AI-generated subtitle tracks.
   const stageFilm = useMemo<CinemaFilm>(
@@ -555,6 +572,11 @@ export default function App() {
       previousTimeRef.current = nextTimeSec;
       setCurrentTimeSec(nextTimeSec);
 
+      // A big jump (resume from a saved position, a seek, a source switch)
+      // must never fire a checkpoint quiz — otherwise reopening the player
+      // mid-film instantly opens a quiz.
+      const jumped = nextTimeSec < prevTimeSec || nextTimeSec - prevTimeSec > 2.5;
+
       // A–B loop: jump back to A whenever playback reaches B.
       if (loopA !== null && loopB !== null && loopB > loopA && nextTimeSec >= loopB) {
         previousTimeRef.current = loopA;
@@ -578,7 +600,12 @@ export default function App() {
         }
       }
 
-      if (activeLayer === 'none' && isPlaying) {
+      if (
+        !jumped &&
+        activeLayer === 'none' &&
+        isPlaying &&
+        autoQuizzes
+      ) {
         const triggered = findTriggeredQuizCue(
           presentationFilm.quizQuestions,
           prevTimeSec,
@@ -602,6 +629,7 @@ export default function App() {
       durationSec,
       activeLayer,
       isPlaying,
+      autoQuizzes,
       presentationFilm.quizQuestions,
       completedQuizIds,
     ],
@@ -1306,6 +1334,13 @@ export default function App() {
         sleepRemainingLabel={sleepRemainingLabel}
         screenLocked={screenLocked}
         pipAvailable={pipSupported && Boolean(localVideoUrl)}
+        autoQuizzes={autoQuizzes}
+        onToggleAutoQuizzes={() => {
+          setAutoQuizzes((prev) => {
+            showFeedback(!prev ? 'Auto checkpoints on' : 'Auto checkpoints off');
+            return !prev;
+          });
+        }}
         onSelectFilm={handleSelectFilm}
         onOpenPlaylist={() => openMenu('playlist')}
         onOpenChapters={() => openMenu('chapters')}
