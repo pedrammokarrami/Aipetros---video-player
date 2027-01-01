@@ -1,0 +1,793 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DEMO_CINEMA_FILMS } from './data/demoCinema';
+import type {
+  ActiveControlLayer,
+  AmbientColor,
+  DrawerTab,
+  FramingPreset,
+  IdentityQuestion,
+  SelectedTokenState,
+  SubtitleCue,
+  SubtitleToken,
+} from './types/player';
+import { findActiveCue, parseSubtitles } from './utils/subtitleParser';
+import {
+  formatSmpteTimecode,
+  getDeviceResilienceProfile,
+} from './utils/framingMath';
+import {
+  evaluateQuizAnswer,
+  findTriggeredQuizCue,
+  type QuizEvaluation,
+} from './utils/quizEngine';
+import { CinemaCanvasLayer } from './components/CinemaCanvasLayer';
+import { InteractiveSubtitleBar } from './components/InteractiveSubtitleBar';
+import { MinimalTimelineBar } from './components/MinimalTimelineBar';
+import {
+  RadialOrbitMenu,
+  type RadialActionId,
+} from './components/RadialOrbitMenu';
+import { SpatialDrawer } from './components/SpatialDrawer';
+import { ChaptersSeekPanel } from './components/ChaptersSeekPanel';
+import { TokenInspectorCard } from './components/TokenInspectorCard';
+import { IdentityQuizOverlay } from './components/IdentityQuizOverlay';
+import { MicroFeedbackBadge } from './components/MicroFeedbackBadge';
+
+export default function App() {
+  const stageContainerRef = useRef<HTMLDivElement | null>(null);
+  const seekCommandRef = useRef<((targetSec: number) => void) | null>(null);
+  const previousTimeRef = useRef(0);
+  const timelineTimerRef = useRef<number | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
+
+  // Catalog & local media override
+  const [activeFilmId, setActiveFilmId] = useState<string>(DEMO_CINEMA_FILMS[0].id);
+  const [localVideoUrl, setLocalVideoUrl] = useState<string | null>(null);
+  const [localVideoName, setLocalVideoName] = useState<string | null>(null);
+  const [customSubtitleRaw, setCustomSubtitleRaw] = useState<string | null>(null);
+
+  const activeFilm = useMemo(
+    () =>
+      DEMO_CINEMA_FILMS.find((f) => f.id === activeFilmId) ?? DEMO_CINEMA_FILMS[0],
+    [activeFilmId],
+  );
+
+  // Playback state
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [currentTimeSec, setCurrentTimeSec] = useState(1.5);
+  const [durationSec, setDurationSec] = useState(activeFilm.identity.runtimeSec);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [volume, setVolume] = useState(0.85);
+  const [isMuted, setIsMuted] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [cleanModeDimmed, setCleanModeDimmed] = useState(false);
+
+  // Auto-hidden ultra-thin timeline state (hidden by default during idle playback)
+  const [timelineRevealed, setTimelineRevealed] = useState(false);
+  const [isScrubbing, setIsScrubbing] = useState(false);
+  const [edgeHovering, setEdgeHovering] = useState(false);
+
+  // Smart player capabilities
+  const [framingPreset, setFramingPreset] = useState<FramingPreset>('off');
+  const [ambientGlowEnabled, setAmbientGlowEnabled] = useState(true);
+  const [ambientIntensity, setAmbientIntensity] = useState(70);
+  const [ambientColor, setAmbientColor] = useState<AmbientColor>({
+    r: activeFilm.basePalette.r,
+    g: activeFilm.basePalette.g,
+    b: activeFilm.basePalette.b,
+  });
+  const [hdrEnabled, setHdrEnabled] = useState(true);
+  const [lowSpecOverride, setLowSpecOverride] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  // Audio & subtitle tracks
+  const [subtitlesEnabled, setSubtitlesEnabled] = useState(true);
+  const [activeAudioTrackId, setActiveAudioTrackId] = useState(
+    activeFilm.audioTracks[0]?.id ?? '',
+  );
+  const [activeSubtitleTrackId, setActiveSubtitleTrackId] = useState(
+    activeFilm.subtitleTracks[0]?.id ?? '',
+  );
+
+  // Exclusive control layer architecture: only one control layer active at any time
+  const [activeLayer, setActiveLayer] = useState<ActiveControlLayer>('none');
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('framing');
+  const [selectedToken, setSelectedToken] = useState<SelectedTokenState | null>(
+    null,
+  );
+  const [activeQuizQuestion, setActiveQuizQuestion] =
+    useState<IdentityQuestion | null>(null);
+  const [quizEvaluation, setQuizEvaluation] = useState<QuizEvaluation | null>(null);
+  const [completedQuizIds, setCompletedQuizIds] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [wasPlayingBeforeInterrupt, setWasPlayingBeforeInterrupt] =
+    useState(true);
+
+  // Micro-feedback toast
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+
+  const showFeedback = useCallback((msg: string) => {
+    setFeedbackMessage(msg);
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setFeedbackMessage(null);
+    }, 1450);
+  }, []);
+
+  const revealTimelineBriefly = useCallback(() => {
+    setTimelineRevealed(true);
+    if (timelineTimerRef.current !== null) {
+      window.clearTimeout(timelineTimerRef.current);
+    }
+    timelineTimerRef.current = window.setTimeout(() => {
+      setTimelineRevealed(false);
+    }, 2400);
+  }, []);
+
+  // Detect OS reduced-motion preference & hardware concurrency
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReducedMotion(mq.matches);
+    const handler = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  const resilience = useMemo(() => {
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    return getDeviceResilienceProfile({
+      prefersReducedMotion,
+      userLowSpecOverride: lowSpecOverride,
+      hardwareConcurrency: navigator.hardwareConcurrency,
+      deviceMemoryGb: nav.deviceMemory,
+    });
+  }, [prefersReducedMotion, lowSpecOverride]);
+
+  // Parse active SRT/VTT subtitle cues cleanly
+  const parsedCues = useMemo(() => {
+    if (customSubtitleRaw) {
+      return parseSubtitles(customSubtitleRaw, activeFilm.annotations);
+    }
+    const track =
+      activeFilm.subtitleTracks.find((t) => t.id === activeSubtitleTrackId) ??
+      activeFilm.subtitleTracks[0];
+    if (!track) {
+      return [];
+    }
+    return parseSubtitles(track.rawContent, activeFilm.annotations);
+  }, [activeFilm, activeSubtitleTrackId, customSubtitleRaw]);
+
+  const activeCue = useMemo(
+    () => findActiveCue(parsedCues, currentTimeSec),
+    [parsedCues, currentTimeSec],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (timelineTimerRef.current !== null) {
+        window.clearTimeout(timelineTimerRef.current);
+      }
+      if (feedbackTimerRef.current !== null) {
+        window.clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Cleanup local object URL on unmount or replace
+  useEffect(() => {
+    return () => {
+      if (localVideoUrl) {
+        URL.revokeObjectURL(localVideoUrl);
+      }
+    };
+  }, [localVideoUrl]);
+
+  // Layer switching helpers enforcing strict single-active-layer rule
+  const openDrawer = useCallback((tab: DrawerTab) => {
+    setSelectedToken(null);
+    setActiveQuizQuestion(null);
+    setQuizEvaluation(null);
+    setDrawerTab(tab);
+    setActiveLayer('drawer');
+  }, []);
+
+  const dismissActiveLayer = useCallback(() => {
+    if (activeLayer === 'identity-quiz') {
+      setActiveQuizQuestion(null);
+      setQuizEvaluation(null);
+      setActiveLayer('none');
+      if (wasPlayingBeforeInterrupt) {
+        setIsPlaying(true);
+      }
+      return;
+    }
+    if (activeLayer === 'token-inspector') {
+      setSelectedToken(null);
+      setActiveLayer('none');
+      if (wasPlayingBeforeInterrupt) {
+        setIsPlaying(true);
+      }
+      return;
+    }
+    setActiveLayer('none');
+  }, [activeLayer, wasPlayingBeforeInterrupt]);
+
+  const handleSelectToken = useCallback(
+    (token: SubtitleToken, cue: SubtitleCue) => {
+      setWasPlayingBeforeInterrupt(isPlaying);
+      setIsPlaying(false);
+      setActiveQuizQuestion(null);
+      setQuizEvaluation(null);
+      setSelectedToken({ token, cue });
+      setActiveLayer('token-inspector');
+      showFeedback(`Inspecting "${token.word}"`);
+    },
+    [isPlaying, showFeedback],
+  );
+
+  const handleTriggerQuiz = useCallback(
+    (explicitQuestion?: IdentityQuestion) => {
+      const nextQuestion =
+        explicitQuestion ??
+        activeFilm.quizQuestions.find((q) => !completedQuizIds.has(q.id)) ??
+        activeFilm.quizQuestions[0];
+
+      if (!nextQuestion) {
+        showFeedback('No identity quiz cues on this reel');
+        return;
+      }
+
+      setWasPlayingBeforeInterrupt(isPlaying);
+      setIsPlaying(false);
+      setSelectedToken(null);
+      setActiveQuizQuestion(nextQuestion);
+      setQuizEvaluation(null);
+      setActiveLayer('identity-quiz');
+    },
+    [activeFilm.quizQuestions, completedQuizIds, isPlaying, showFeedback],
+  );
+
+  // Playback clock updates & automatic mid-playback شناسنامه Check cue trigger
+  const handleTimeUpdate = useCallback(
+    (nextTimeSec: number) => {
+      const prevTimeSec = previousTimeRef.current;
+      previousTimeRef.current = nextTimeSec;
+      setCurrentTimeSec(nextTimeSec);
+
+      if (activeLayer === 'none' && isPlaying) {
+        const triggered = findTriggeredQuizCue(
+          activeFilm.quizQuestions,
+          prevTimeSec,
+          nextTimeSec,
+          completedQuizIds,
+        );
+        if (triggered) {
+          setWasPlayingBeforeInterrupt(true);
+          setIsPlaying(false);
+          setSelectedToken(null);
+          setActiveQuizQuestion(triggered);
+          setQuizEvaluation(null);
+          setActiveLayer('identity-quiz');
+        }
+      }
+    },
+    [activeFilm.quizQuestions, activeLayer, completedQuizIds, isPlaying],
+  );
+
+  const handleSeek = useCallback(
+    (targetSec: number) => {
+      const clamped = Math.max(0, Math.min(targetSec, durationSec));
+      previousTimeRef.current = clamped;
+      setCurrentTimeSec(clamped);
+      seekCommandRef.current?.(clamped);
+    },
+    [durationSec],
+  );
+
+  const handleStepSeek = useCallback(
+    (deltaSec: number) => {
+      handleSeek(currentTimeSec + deltaSec);
+      revealTimelineBriefly();
+      showFeedback(deltaSec > 0 ? `+${deltaSec}s` : `${deltaSec}s`);
+    },
+    [currentTimeSec, handleSeek, revealTimelineBriefly, showFeedback],
+  );
+
+  const handleStageTap = useCallback(() => {
+    setIsPlaying((prev) => {
+      const next = !prev;
+      showFeedback(next ? 'Playing' : 'Paused');
+      return next;
+    });
+    revealTimelineBriefly();
+  }, [revealTimelineBriefly, showFeedback]);
+
+  const handleToggleFullscreenOrClean = useCallback(async () => {
+    const container = stageContainerRef.current;
+    if (!container) {
+      return;
+    }
+    try {
+      if (!document.fullscreenElement && container.requestFullscreen) {
+        await container.requestFullscreen();
+        showFeedback('Fullscreen');
+      } else if (document.fullscreenElement && document.exitFullscreen) {
+        await document.exitFullscreen();
+        showFeedback('Windowed');
+      } else {
+        setCleanModeDimmed((d) => {
+          showFeedback(!d ? 'Clean Cinema Mode' : 'Standard Mode');
+          return !d;
+        });
+      }
+    } catch {
+      // Graceful fallback when iframe blocks Fullscreen API
+      setCleanModeDimmed((d) => {
+        showFeedback(!d ? 'Clean Cinema Mode' : 'Standard Mode');
+        return !d;
+      });
+    }
+  }, [showFeedback]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  // Wire the 6 Radial Arc actions cleanly
+  const handleSelectRadialAction = useCallback(
+    (action: RadialActionId) => {
+      if (action === 'identity') {
+        handleTriggerQuiz();
+        return;
+      }
+      if (action === 'studio') {
+        openDrawer('framing');
+        return;
+      }
+      if (action === 'subtitles') {
+        openDrawer('subtitles');
+        return;
+      }
+      if (action === 'audio') {
+        openDrawer('tracks');
+        return;
+      }
+      if (action === 'chapters') {
+        setSelectedToken(null);
+        setActiveQuizQuestion(null);
+        setActiveLayer('chapters');
+        return;
+      }
+      if (action === 'fullscreen') {
+        setActiveLayer('none');
+        void handleToggleFullscreenOrClean();
+      }
+    },
+    [handleToggleFullscreenOrClean, handleTriggerQuiz, openDrawer],
+  );
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        if (e.key === 'Escape') {
+          dismissActiveLayer();
+        }
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (activeLayer !== 'none') {
+          e.preventDefault();
+          dismissActiveLayer();
+        }
+        return;
+      }
+
+      if (activeLayer === 'identity-quiz') {
+        return;
+      }
+
+      if (e.key === ' ') {
+        e.preventDefault();
+        handleStageTap();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleStepSeek(-10);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleStepSeek(10);
+      } else if (e.key.toLowerCase() === 'm') {
+        setIsMuted((m) => {
+          showFeedback(!m ? 'Muted' : 'Audio Restored');
+          return !m;
+        });
+      } else if (e.key.toLowerCase() === 'c') {
+        setSubtitlesEnabled((s) => {
+          showFeedback(!s ? 'Subtitles On' : 'Subtitles Off');
+          return !s;
+        });
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeLayer, dismissActiveLayer, handleStageTap, handleStepSeek, showFeedback]);
+
+  const handleSelectFilm = useCallback(
+    (filmId: string) => {
+      const next = DEMO_CINEMA_FILMS.find((f) => f.id === filmId);
+      if (!next) {
+        return;
+      }
+      if (localVideoUrl) {
+        URL.revokeObjectURL(localVideoUrl);
+        setLocalVideoUrl(null);
+        setLocalVideoName(null);
+      }
+      setCustomSubtitleRaw(null);
+      setActiveFilmId(next.id);
+      setActiveAudioTrackId(next.audioTracks[0]?.id ?? '');
+      setActiveSubtitleTrackId(next.subtitleTracks[0]?.id ?? '');
+      setDurationSec(next.identity.runtimeSec);
+      previousTimeRef.current = 0;
+      setCurrentTimeSec(0);
+      seekCommandRef.current?.(0);
+      setCompletedQuizIds(new Set());
+      setAmbientColor({
+        r: next.basePalette.r,
+        g: next.basePalette.g,
+        b: next.basePalette.b,
+      });
+      setIsPlaying(true);
+      showFeedback(`Loaded ${next.identity.title}`);
+    },
+    [localVideoUrl, showFeedback],
+  );
+
+  const handleSelectQuizAnswer = useCallback(
+    (optionIndex: number) => {
+      if (!activeQuizQuestion) {
+        return;
+      }
+      const evalResult = evaluateQuizAnswer(activeQuizQuestion, optionIndex);
+      setQuizEvaluation(evalResult);
+      setCompletedQuizIds((prev) => {
+        const next = new Set(prev);
+        next.add(activeQuizQuestion.id);
+        return next;
+      });
+      showFeedback(
+        evalResult.isCorrect ? 'Identity verified' : 'Identity note revealed',
+      );
+    },
+    [activeQuizQuestion, showFeedback],
+  );
+
+  const handleNextQuizQuestion = useCallback(() => {
+    if (!activeQuizQuestion) {
+      return;
+    }
+    const idx = activeFilm.quizQuestions.findIndex(
+      (q) => q.id === activeQuizQuestion.id,
+    );
+    const nextQ =
+      activeFilm.quizQuestions[idx + 1] ?? activeFilm.quizQuestions[0];
+    if (nextQ) {
+      setActiveQuizQuestion(nextQ);
+      setQuizEvaluation(null);
+    }
+  }, [activeFilm.quizQuestions, activeQuizQuestion]);
+
+  const handleUploadLocalVideo = useCallback(
+    (file: File) => {
+      if (localVideoUrl) {
+        URL.revokeObjectURL(localVideoUrl);
+      }
+      const url = URL.createObjectURL(file);
+      setLocalVideoUrl(url);
+      setLocalVideoName(file.name);
+      previousTimeRef.current = 0;
+      setCurrentTimeSec(0);
+      setIsPlaying(true);
+      showFeedback(`Playing ${file.name}`);
+    },
+    [localVideoUrl, showFeedback],
+  );
+
+  const handleUploadLocalSubtitle = useCallback(
+    async (file: File) => {
+      const text = await file.text();
+      setCustomSubtitleRaw(text);
+      setSubtitlesEnabled(true);
+      showFeedback(`Loaded ${file.name}`);
+    },
+    [showFeedback],
+  );
+
+  const sidePanelOpen = activeLayer === 'drawer' || activeLayer === 'chapters';
+  const showTimeline = timelineRevealed || isScrubbing || edgeHovering;
+
+  return (
+    <main
+      ref={stageContainerRef}
+      className="relative h-screen w-screen overflow-hidden bg-[#060608] select-none"
+      data-active-layer={activeLayer}
+      data-playing={isPlaying ? 'true' : 'false'}
+      data-clean-dimmed={cleanModeDimmed ? 'true' : 'false'}
+    >
+      {/* Layer 0: Decoupled 100% Full-Bleed Cinema Canvas (Zero top bar, zero bottom bar) */}
+      <CinemaCanvasLayer
+        film={activeFilm}
+        localVideoUrl={localVideoUrl}
+        isPlaying={isPlaying}
+        currentTimeSec={currentTimeSec}
+        durationSec={durationSec}
+        playbackSpeed={playbackSpeed}
+        volume={volume}
+        isMuted={isMuted}
+        framingPreset={framingPreset}
+        ambientGlowEnabled={ambientGlowEnabled}
+        ambientIntensity={ambientIntensity}
+        hdrEnabled={hdrEnabled}
+        resilience={resilience}
+        onTimeUpdate={handleTimeUpdate}
+        onDurationResolved={(dur) => setDurationSec(dur)}
+        onAmbientColorChange={setAmbientColor}
+        onPlaybackEnded={() => {
+          handleSeek(0);
+          setIsPlaying(true);
+        }}
+        seekCommandRef={seekCommandRef}
+      />
+
+      {/* Tap-stage to play/pause & briefly reveal ultra-thin playhead */}
+      {activeLayer === 'none' ? (
+        <button
+          type="button"
+          aria-label={isPlaying ? 'Pause playback on canvas' : 'Resume playback on canvas'}
+          onClick={handleStageTap}
+          className="absolute inset-0 z-10 cursor-pointer bg-transparent focus:outline-none"
+        />
+      ) : null}
+
+      {/* Ultra-Clean Optional Interactive Subtitles */}
+      <InteractiveSubtitleBar
+        cue={activeCue}
+        visible={
+          subtitlesEnabled &&
+          !cleanModeDimmed &&
+          activeLayer !== 'identity-quiz'
+        }
+        drawerOpen={sidePanelOpen}
+        selectedTokenId={selectedToken?.token.id ?? null}
+        onSelectToken={handleSelectToken}
+      />
+
+      {/* Ultra-Thin Auto-Hidden Edge Timeline (hidden during idle playback) */}
+      <MinimalTimelineBar
+        currentTimeSec={currentTimeSec}
+        durationSec={durationSec}
+        visible={showTimeline && activeLayer === 'none'}
+        drawerOpen={sidePanelOpen}
+        onSeek={(sec) => {
+          handleSeek(sec);
+          revealTimelineBriefly();
+        }}
+        onScrubStart={() => setIsScrubbing(true)}
+        onScrubEnd={() => {
+          setIsScrubbing(false);
+          revealTimelineBriefly();
+        }}
+        onEdgeHover={setEdgeHovering}
+      />
+
+      {/* Single Floating Glassmorphic FAB + Radial/Orbital 6-Node Menu */}
+      {activeLayer === 'none' || activeLayer === 'radial' ? (
+        <RadialOrbitMenu
+          isOpen={activeLayer === 'radial'}
+          isCleanDimmed={cleanModeDimmed}
+          isFullscreen={isFullscreen}
+          ambientColor={ambientColor}
+          useBlur={resilience.shouldUseBlur}
+          reducedMotion={resilience.prefersReducedMotion}
+          onToggle={() =>
+            setActiveLayer((cur) => (cur === 'radial' ? 'none' : 'radial'))
+          }
+          onClose={() => setActiveLayer('none')}
+          onSelectAction={handleSelectRadialAction}
+        />
+      ) : null}
+
+      {/* Exclusive Active Tool Layer: Docked Spatial Studio / Subtitles / Tracks / Identity Drawer */}
+      <SpatialDrawer
+        isOpen={activeLayer === 'drawer'}
+        activeTab={drawerTab}
+        films={DEMO_CINEMA_FILMS}
+        activeFilm={activeFilm}
+        localVideoName={localVideoName}
+        cues={parsedCues}
+        currentTimeSec={currentTimeSec}
+        framingPreset={framingPreset}
+        ambientGlowEnabled={ambientGlowEnabled}
+        ambientIntensity={ambientIntensity}
+        ambientColor={ambientColor}
+        hdrEnabled={hdrEnabled}
+        lowSpecOverride={lowSpecOverride}
+        resilience={resilience}
+        playbackSpeed={playbackSpeed}
+        subtitlesEnabled={subtitlesEnabled}
+        activeAudioTrackId={activeAudioTrackId}
+        activeSubtitleTrackId={activeSubtitleTrackId}
+        completedQuizIds={completedQuizIds}
+        onSelectTab={setDrawerTab}
+        onClose={dismissActiveLayer}
+        onSelectFilm={handleSelectFilm}
+        onSelectFraming={(preset) => {
+          setFramingPreset(preset);
+          showFeedback(
+            preset === 'off'
+              ? 'Framing · Original'
+              : `Framing · ${preset.replace('-', ' ')}`,
+          );
+        }}
+        onToggleAmbientGlow={() => {
+          setAmbientGlowEnabled((prev) => {
+            showFeedback(!prev ? 'Ambient Glow On' : 'Ambient Glow Off');
+            return !prev;
+          });
+        }}
+        onAmbientIntensityChange={setAmbientIntensity}
+        onToggleHdr={() => {
+          setHdrEnabled((prev) => {
+            showFeedback(!prev ? 'HDR10 Tone-Mapping' : 'Rec.709 Standard');
+            return !prev;
+          });
+        }}
+        onToggleLowSpec={() => {
+          setLowSpecOverride((prev) => {
+            showFeedback(!prev ? 'Low-Spec Eco Mode On' : 'Auto Hardware Mode');
+            return !prev;
+          });
+        }}
+        onToggleSubtitles={() => {
+          setSubtitlesEnabled((prev) => {
+            showFeedback(!prev ? 'Subtitles Visible' : 'Subtitles Hidden');
+            return !prev;
+          });
+        }}
+        onSelectSpeed={(speed) => {
+          setPlaybackSpeed(speed);
+          showFeedback(`Speed · ${speed}x`);
+        }}
+        onSelectAudioTrack={(trackId) => {
+          setActiveAudioTrackId(trackId);
+          const found = activeFilm.audioTracks.find((t) => t.id === trackId);
+          if (found) {
+            showFeedback(`Audio · ${found.label}`);
+          }
+        }}
+        onSelectSubtitleTrack={(trackId) => {
+          setCustomSubtitleRaw(null);
+          setActiveSubtitleTrackId(trackId);
+          setSubtitlesEnabled(true);
+          const found = activeFilm.subtitleTracks.find((t) => t.id === trackId);
+          if (found) {
+            showFeedback(`Subtitles · ${found.label}`);
+          }
+        }}
+        onJumpToTime={(sec) => {
+          handleSeek(sec);
+          showFeedback(`Jumped to ${formatSmpteTimecode(sec)}`);
+        }}
+        onInspectToken={handleSelectToken}
+        onTriggerManualQuiz={handleTriggerQuiz}
+        onUploadLocalVideo={handleUploadLocalVideo}
+        onUploadLocalSubtitle={handleUploadLocalSubtitle}
+        onApplyCustomSubtitleText={(raw) => {
+          setCustomSubtitleRaw(raw);
+          setSubtitlesEnabled(true);
+          showFeedback('Applied custom SRT/VTT track');
+        }}
+        onClearLocalMedia={() => {
+          if (localVideoUrl) {
+            URL.revokeObjectURL(localVideoUrl);
+          }
+          setLocalVideoUrl(null);
+          setLocalVideoName(null);
+          setDurationSec(activeFilm.identity.runtimeSec);
+          handleSeek(0);
+          showFeedback(`Restored ${activeFilm.identity.title}`);
+        }}
+      />
+
+      {/* Exclusive Active Tool Layer: Chapters & Seek Docked Panel */}
+      <ChaptersSeekPanel
+        isOpen={activeLayer === 'chapters'}
+        filmTitle={localVideoName ?? activeFilm.identity.title}
+        isPlaying={isPlaying}
+        currentTimeSec={currentTimeSec}
+        durationSec={durationSec}
+        volume={volume}
+        isMuted={isMuted}
+        cues={parsedCues}
+        quizQuestions={activeFilm.quizQuestions}
+        ambientColor={ambientColor}
+        useBlur={resilience.shouldUseBlur}
+        onTogglePlay={() =>
+          setIsPlaying((p) => {
+            showFeedback(!p ? 'Playing' : 'Paused');
+            return !p;
+          })
+        }
+        onStepSeek={handleStepSeek}
+        onSeek={(sec) => {
+          handleSeek(sec);
+          showFeedback(`Seek ${formatSmpteTimecode(sec)}`);
+        }}
+        onVolumeChange={(v) => {
+          setVolume(v);
+          if (v > 0 && isMuted) {
+            setIsMuted(false);
+          }
+        }}
+        onToggleMute={() =>
+          setIsMuted((m) => {
+            showFeedback(!m ? 'Muted' : 'Audio Restored');
+            return !m;
+          })
+        }
+        onTriggerQuiz={(q) => handleTriggerQuiz(q)}
+        onClose={dismissActiveLayer}
+      />
+
+      {/* Exclusive Active Tool Layer: Interactive Word/Phrase Inspector */}
+      <TokenInspectorCard
+        selected={activeLayer === 'token-inspector' ? selectedToken : null}
+        ambientColor={ambientColor}
+        useBlur={resilience.shouldUseBlur}
+        onJumpToCue={(sec) => {
+          handleSeek(sec);
+          setSelectedToken(null);
+          setActiveLayer('none');
+          setIsPlaying(true);
+          showFeedback(`Jumped to ${formatSmpteTimecode(sec)}`);
+        }}
+        onResume={dismissActiveLayer}
+        onClose={dismissActiveLayer}
+      />
+
+      {/* Exclusive Active Tool Layer: Mid-Playback شناسنامه Identity Quiz */}
+      <IdentityQuizOverlay
+        question={activeLayer === 'identity-quiz' ? activeQuizQuestion : null}
+        identity={activeFilm.identity}
+        evaluation={quizEvaluation}
+        ambientColor={ambientColor}
+        useBlur={resilience.shouldUseBlur}
+        hasNextQuestion={activeFilm.quizQuestions.length > 1}
+        onSelectAnswer={handleSelectQuizAnswer}
+        onNextQuestion={handleNextQuizQuestion}
+        onResume={dismissActiveLayer}
+      />
+
+      {/* Subtle Non-Stealing Micro-Feedback Confirmation */}
+      <MicroFeedbackBadge
+        message={feedbackMessage}
+        lowSpec={!resilience.shouldUseBlur}
+      />
+    </main>
+  );
+}

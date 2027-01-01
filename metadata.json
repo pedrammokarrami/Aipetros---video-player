@@ -1,0 +1,6 @@
+{
+  "name": "Nocturne Cinema Player",
+  "description": "Ultra-luxury spatial glass cinema player with interactive subtitles, adaptive ambient lighting, smart framing, and mid-playback identity checks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

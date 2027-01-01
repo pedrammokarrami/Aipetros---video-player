@@ -1,0 +1,474 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  AmbientColor,
+  CinemaFilm,
+  DeviceResilienceProfile,
+  FramingPreset,
+} from '../types/player';
+import { computeFramingTransform } from '../utils/framingMath';
+import { blendAmbientColor, sampleEdgeAmbientColor } from '../utils/ambientSampler';
+
+interface CinemaCanvasLayerProps {
+  film: CinemaFilm;
+  localVideoUrl: string | null;
+  isPlaying: boolean;
+  currentTimeSec: number;
+  durationSec: number;
+  playbackSpeed: number;
+  volume: number;
+  isMuted: boolean;
+  framingPreset: FramingPreset;
+  ambientGlowEnabled: boolean;
+  ambientIntensity: number;
+  hdrEnabled: boolean;
+  resilience: DeviceResilienceProfile;
+  onTimeUpdate: (timeSec: number) => void;
+  onDurationResolved: (durationSec: number) => void;
+  onAmbientColorChange: (color: AmbientColor) => void;
+  onPlaybackEnded: () => void;
+  seekCommandRef: React.MutableRefObject<((targetSec: number) => void) | null>;
+}
+
+/**
+ * Decoupled Video + Procedural Cinema Canvas & Adaptive Ambient Glow Layer.
+ * Isolated from React HUD/drawer re-renders via mutable refs so UI interactions never drop frames.
+ */
+export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
+  film,
+  localVideoUrl,
+  isPlaying,
+  currentTimeSec,
+  durationSec,
+  playbackSpeed,
+  volume,
+  isMuted,
+  framingPreset,
+  ambientGlowEnabled,
+  ambientIntensity,
+  hdrEnabled,
+  resilience,
+  onTimeUpdate,
+  onDurationResolved,
+  onAmbientColorChange,
+  onPlaybackEnded,
+  seekCommandRef,
+}) => {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const scratchCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const ambientBackdropRef = useRef<HTMLDivElement | null>(null);
+  const posterImageRef = useRef<HTMLImageElement | null>(null);
+
+  const [posterReady, setPosterReady] = useState(false);
+
+  // Mutable refs keep the 60fps RAF loop completely decoupled from React renders
+  const stateRef = useRef({
+    isPlaying,
+    playbackSpeed,
+    hdrEnabled,
+    framingPreset,
+    ambientGlowEnabled,
+    ambientIntensity,
+    resilience,
+    durationSec,
+    film,
+    localVideoUrl,
+  });
+  stateRef.current = {
+    isPlaying,
+    playbackSpeed,
+    hdrEnabled,
+    framingPreset,
+    ambientGlowEnabled,
+    ambientIntensity,
+    resilience,
+    durationSec,
+    film,
+    localVideoUrl,
+  };
+
+  const callbacksRef = useRef({
+    onTimeUpdate,
+    onDurationResolved,
+    onAmbientColorChange,
+    onPlaybackEnded,
+  });
+  callbacksRef.current = {
+    onTimeUpdate,
+    onDurationResolved,
+    onAmbientColorChange,
+    onPlaybackEnded,
+  };
+
+  const internalTimeRef = useRef(currentTimeSec);
+  const ambientColorRef = useRef<AmbientColor>({
+    r: film.basePalette.r,
+    g: film.basePalette.g,
+    b: film.basePalette.b,
+  });
+
+  // Expose imperative seek without forcing canvas remount
+  useEffect(() => {
+    seekCommandRef.current = (targetSec: number) => {
+      const clamped = Math.max(0, Math.min(targetSec, stateRef.current.durationSec));
+      internalTimeRef.current = clamped;
+      if (stateRef.current.localVideoUrl && videoRef.current) {
+        videoRef.current.currentTime = clamped;
+      }
+      callbacksRef.current.onTimeUpdate(clamped);
+    };
+  }, [seekCommandRef]);
+
+  // Preload film poster plate for procedural cinema renderer
+  useEffect(() => {
+    setPosterReady(false);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      posterImageRef.current = img;
+      setPosterReady(true);
+    };
+    img.src = film.posterUrl;
+    ambientColorRef.current = {
+      r: film.basePalette.r,
+      g: film.basePalette.g,
+      b: film.basePalette.b,
+    };
+    internalTimeRef.current = 0;
+  }, [film]);
+
+  // Synchronize HTML5 <video> element when playing a local file
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !localVideoUrl) {
+      return;
+    }
+    video.playbackRate = playbackSpeed;
+    video.volume = volume;
+    video.muted = isMuted;
+  }, [localVideoUrl, playbackSpeed, volume, isMuted]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !localVideoUrl) {
+      return;
+    }
+    if (isPlaying) {
+      void video.play().catch(() => {
+        // Autoplay policy handled gracefully
+      });
+    } else {
+      video.pause();
+    }
+  }, [localVideoUrl, isPlaying]);
+
+  // Single long-lived RAF loop mounted once; never tears down on UI state changes
+  useEffect(() => {
+    if (!scratchCanvasRef.current) {
+      scratchCanvasRef.current = document.createElement('canvas');
+    }
+
+    let rafId = 0;
+    let lastTimestamp = performance.now();
+    let lastHudEmitTime = 0;
+    let lastSampleTime = 0;
+    let lastAmbientEmitTime = 0;
+
+    const particles = Array.from({ length: 42 }, (_, i) => ({
+      x: (i * 0.173) % 1,
+      y: (i * 0.319) % 1,
+      speed: 0.04 + ((i * 19) % 10) * 0.008,
+      size: 0.8 + (i % 3) * 0.55,
+      alpha: 0.12 + (i % 5) * 0.05,
+    }));
+
+    const drawProceduralCinemaFrame = (now: number, elapsedSec: number) => {
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        return;
+      }
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        return;
+      }
+
+      const dpr = stateRef.current.resilience.isLowSpecHardware
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, 1.5);
+      const targetW = Math.max(640, Math.floor(canvas.clientWidth * dpr));
+      const targetH = Math.max(360, Math.floor(canvas.clientHeight * dpr));
+
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+
+      const w = canvas.width;
+      const h = canvas.height;
+      const activeFilm = stateRef.current.film;
+      const img = posterImageRef.current;
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#060608';
+      ctx.fillRect(0, 0, w, h);
+
+      if (img && img.complete && img.naturalWidth > 0) {
+        const imgAspect = img.naturalWidth / img.naturalHeight;
+        const canvasAspect = w / h;
+        let drawW = w;
+        let drawH = h;
+        let offsetX = 0;
+        let offsetY = 0;
+
+        if (canvasAspect > imgAspect) {
+          drawW = w;
+          drawH = w / imgAspect;
+          offsetY = (h - drawH) * 0.5;
+        } else {
+          drawH = h;
+          drawW = h * imgAspect;
+          offsetX = (w - drawW) * 0.5;
+        }
+
+        // Subtle organic breath / optical drift inside frame
+        const breath = stateRef.current.resilience.prefersReducedMotion
+          ? 1
+          : 1.02 + Math.sin(elapsedSec * 0.18) * 0.008;
+        const driftX = stateRef.current.resilience.prefersReducedMotion
+          ? 0
+          : Math.sin(elapsedSec * 0.14) * (w * 0.006);
+        const driftY = stateRef.current.resilience.prefersReducedMotion
+          ? 0
+          : Math.cos(elapsedSec * 0.11) * (h * 0.004);
+
+        ctx.save();
+        ctx.translate(w / 2 + driftX, h / 2 + driftY);
+        ctx.scale(breath, breath);
+        ctx.translate(-w / 2, -h / 2);
+
+        if (stateRef.current.hdrEnabled) {
+          ctx.filter = 'contrast(1.06) saturate(1.08) brightness(1.02)';
+        } else {
+          ctx.filter = 'contrast(0.96) saturate(0.90) brightness(0.96)';
+        }
+
+        ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+        ctx.restore();
+        ctx.filter = 'none';
+      }
+
+      // Film-specific subtle atmospheric overlay (rain / dust / mist shimmer)
+      if (!stateRef.current.resilience.prefersReducedMotion) {
+        ctx.save();
+        if (activeFilm.id === 'tehran-nocturne') {
+          ctx.strokeStyle = 'rgba(205, 222, 244, 0.13)';
+          ctx.lineWidth = Math.max(1, w * 0.0008);
+          for (const p of particles) {
+            const px = ((p.x + elapsedSec * 0.012) % 1) * w;
+            const py = ((p.y + elapsedSec * p.speed * 3.8) % 1) * h;
+            ctx.globalAlpha = p.alpha * 0.7;
+            ctx.beginPath();
+            ctx.moveTo(px, py);
+            ctx.lineTo(px - 3, py + 18 * p.size);
+            ctx.stroke();
+          }
+        } else if (activeFilm.id === 'kyoto-glassworks') {
+          for (const p of particles) {
+            const px = ((p.x + Math.sin(elapsedSec * 0.25 + p.y * 8) * 0.02) % 1) * w;
+            const py = ((p.y - elapsedSec * p.speed * 0.25 + 10) % 1) * h;
+            ctx.globalAlpha = p.alpha * 0.8;
+            ctx.fillStyle = `rgba(${activeFilm.basePalette.accentR}, ${activeFilm.basePalette.accentG}, ${activeFilm.basePalette.accentB}, 0.75)`;
+            ctx.beginPath();
+            ctx.arc(px, py, p.size * 1.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          // Meridian Drift: soft coastal mist drift
+          const mistGrad = ctx.createLinearGradient(0, h * 0.4, w, h * 0.85);
+          const shift = (Math.sin(elapsedSec * 0.2) + 1) * 0.04;
+          mistGrad.addColorStop(0, `rgba(180, 200, 224, ${0.02 + shift})`);
+          mistGrad.addColorStop(0.5, `rgba(210, 222, 238, ${0.06 + shift})`);
+          mistGrad.addColorStop(1, 'rgba(180, 200, 224, 0.01)');
+          ctx.fillStyle = mistGrad;
+          ctx.fillRect(0, h * 0.35, w, h * 0.55);
+        }
+        ctx.restore();
+      }
+
+      // Subtle cinema edge vignette (keeps center completely unobstructed)
+      const vignette = ctx.createRadialGradient(
+        w * 0.5,
+        h * 0.48,
+        w * 0.24,
+        w * 0.5,
+        h * 0.5,
+        w * 0.74,
+      );
+      vignette.addColorStop(0, 'rgba(6, 6, 8, 0)');
+      vignette.addColorStop(1, 'rgba(6, 6, 8, 0.42)');
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, w, h);
+
+      // Update CSS transform on smooth-pan mode smoothly without React state churn
+      if (stateRef.current.framingPreset === 'smooth-pan') {
+        const tf = computeFramingTransform(
+          'smooth-pan',
+          activeFilm.focalPoint,
+          elapsedSec,
+          stateRef.current.resilience,
+        );
+        canvas.style.transform = `scale(${tf.scale}) translate3d(${tf.translateXPercent}%, ${tf.translateYPercent}%, 0)`;
+      }
+
+      // Suppress unused param lint
+      void now;
+    };
+
+    const tick = (now: number) => {
+      const dtSec = Math.min(0.1, (now - lastTimestamp) / 1000);
+      lastTimestamp = now;
+
+      const s = stateRef.current;
+
+      if (!s.localVideoUrl) {
+        if (s.isPlaying) {
+          const next = internalTimeRef.current + dtSec * s.playbackSpeed;
+          if (next >= s.durationSec) {
+            internalTimeRef.current = s.durationSec;
+            callbacksRef.current.onTimeUpdate(s.durationSec);
+            callbacksRef.current.onPlaybackEnded();
+          } else {
+            internalTimeRef.current = next;
+          }
+        }
+        drawProceduralCinemaFrame(now, internalTimeRef.current);
+
+        if (now - lastHudEmitTime >= 110) {
+          lastHudEmitTime = now;
+          callbacksRef.current.onTimeUpdate(internalTimeRef.current);
+        }
+      } else if (videoRef.current) {
+        internalTimeRef.current = videoRef.current.currentTime;
+        if (now - lastHudEmitTime >= 110) {
+          lastHudEmitTime = now;
+          callbacksRef.current.onTimeUpdate(videoRef.current.currentTime);
+        }
+      }
+
+      // Throttled ambient edge sampler (~5 Hz)
+      if (
+        s.ambientGlowEnabled &&
+        s.resilience.shouldSampleAmbient &&
+        now - lastSampleTime >= 200
+      ) {
+        lastSampleTime = now;
+        const source = s.localVideoUrl ? videoRef.current : canvasRef.current;
+        if (source && scratchCanvasRef.current) {
+          const sampled = sampleEdgeAmbientColor(source, scratchCanvasRef.current);
+          if (sampled) {
+            const blended = blendAmbientColor(ambientColorRef.current, sampled, 0.25);
+            ambientColorRef.current = blended;
+
+            if (ambientBackdropRef.current) {
+              const alpha = Math.min(0.42, (s.ambientIntensity / 100) * 0.36);
+              ambientBackdropRef.current.style.background = `radial-gradient(ellipse 85% 70% at 50% 45%, rgba(${blended.r}, ${blended.g}, ${blended.b}, ${alpha}) 0%, rgba(6, 6, 8, 0.94) 80%)`;
+            }
+
+            if (now - lastAmbientEmitTime >= 500) {
+              lastAmbientEmitTime = now;
+              callbacksRef.current.onAmbientColorChange(blended);
+            }
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [posterReady]);
+
+  // Declarative framing transform for static presets ('off' | 'wide' | 'subject')
+  const staticFramingStyle = useMemo(() => {
+    const tf = computeFramingTransform(
+      framingPreset,
+      film.focalPoint,
+      currentTimeSec,
+      resilience,
+    );
+    return {
+      transform: `scale(${tf.scale}) translate3d(${tf.translateXPercent}%, ${tf.translateYPercent}%, 0)`,
+      transition:
+        framingPreset === 'smooth-pan'
+          ? 'transform 240ms linear'
+          : 'transform 800ms cubic-bezier(0.16, 1, 0.3, 1)',
+    };
+  }, [framingPreset, film.focalPoint, resilience, currentTimeSec]);
+
+  const activeAlpha = ambientGlowEnabled
+    ? Math.min(0.42, (ambientIntensity / 100) * 0.36)
+    : 0;
+
+  return (
+    <div
+      className="absolute inset-0 overflow-hidden bg-[#060608]"
+      data-testid="cinema-stage"
+      data-framing={framingPreset}
+      data-ambient={ambientGlowEnabled ? 'on' : 'off'}
+    >
+      {/* Adaptive Edge Ambient Glow Backdrop */}
+      <div
+        ref={ambientBackdropRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+        style={{
+          opacity: ambientGlowEnabled ? 1 : 0,
+          background: `radial-gradient(ellipse 85% 70% at 50% 45%, rgba(${film.basePalette.r}, ${film.basePalette.g}, ${film.basePalette.b}, ${activeAlpha}) 0%, rgba(6, 6, 8, 0.96) 80%)`,
+        }}
+      />
+
+      {/* Full-bleed Video / Procedural Cinema Frame */}
+      <div className="relative h-full w-full overflow-hidden">
+        {localVideoUrl ? (
+          <video
+            ref={videoRef}
+            src={localVideoUrl}
+            playsInline
+            className="h-full w-full object-cover will-change-transform"
+            style={{
+              ...staticFramingStyle,
+              filter: hdrEnabled
+                ? 'contrast(1.06) saturate(1.08)'
+                : 'contrast(0.96) saturate(0.92)',
+            }}
+            onLoadedMetadata={(e) => {
+              const dur = e.currentTarget.duration;
+              if (Number.isFinite(dur) && dur > 0) {
+                onDurationResolved(dur);
+              }
+            }}
+            onEnded={onPlaybackEnded}
+          />
+        ) : (
+          <canvas
+            ref={canvasRef}
+            data-testid="cinema-canvas"
+            className="block h-full w-full will-change-transform"
+            style={framingPreset === 'smooth-pan' ? undefined : staticFramingStyle}
+          />
+        )}
+
+        {/* Measured subtle edge scrims only at top & bottom borders so center frame stays untouched */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/55 via-black/15 to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/80 via-black/35 to-transparent"
+        />
+      </div>
+    </div>
+  );
+};
