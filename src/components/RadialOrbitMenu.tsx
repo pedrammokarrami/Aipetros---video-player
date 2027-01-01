@@ -98,7 +98,9 @@ export const RadialOrbitMenu: React.FC<RadialOrbitMenuProps> = ({
     [items.length, reducedMotion],
   );
 
-  const glassClass = useBlur ? 'spatial-glass' : 'spatial-glass-lowspec';
+  const nodeGlassClass = useBlur ? 'glass-crystal' : 'glass-crystal-lowspec';
+  const fabGlassClass = useBlur ? 'glass-liquid' : 'glass-liquid-lowspec';
+  const labelGlassClass = useBlur ? 'glass-floating' : 'glass-floating-lowspec';
   const activeItem = items.find((i) => i.id === hoveredId) ?? null;
 
   const handleFabPointerDown = () => {
@@ -133,7 +135,7 @@ export const RadialOrbitMenu: React.FC<RadialOrbitMenuProps> = ({
             setHoveredId(null);
             onClose();
           }}
-          className="fixed inset-0 z-30 cursor-default bg-black/20 transition-opacity duration-200"
+          className="glass-scrim fixed inset-0 z-30 cursor-default"
         />
       ) : null}
 
@@ -166,7 +168,7 @@ export const RadialOrbitMenu: React.FC<RadialOrbitMenuProps> = ({
         {isOpen && activeItem ? (
           <div
             role="status"
-            className={`pointer-events-none absolute right-0 bottom-[228px] rounded-xl px-3.5 py-2 text-xs font-medium tracking-wide text-[#F5F4F0] whitespace-nowrap transition-opacity duration-150 ${glassClass}`}
+            className={`pointer-events-none glass-enter absolute right-0 bottom-[228px] rounded-xl px-3.5 py-2 text-xs font-medium tracking-wide text-[#F5F4F0] whitespace-nowrap transition-opacity duration-150 ${labelGlassClass}`}
           >
             {activeItem.label}
           </div>
@@ -216,10 +218,10 @@ export const RadialOrbitMenu: React.FC<RadialOrbitMenuProps> = ({
                     setHoveredId(null);
                     onSelectAction(item.id);
                   }}
-                  className={`group flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${glassClass} ${
+                  className={`group flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-200 glass-focus ${nodeGlassClass} ${
                     isHovered
-                      ? 'scale-110 border-[#D4AF6A]/65 bg-white/15'
-                      : 'hover:scale-105'
+                      ? 'scale-110 border-[#D4AF6A]/65! bg-white/15!'
+                      : 'hover:scale-105 active:scale-95'
                   }`}
                   style={{
                     backgroundImage: `radial-gradient(circle at 30% 30%, rgba(${ambientColor.r}, ${ambientColor.g}, ${ambientColor.b}, 0.22), transparent 72%)`,
@@ -249,12 +251,12 @@ export const RadialOrbitMenu: React.FC<RadialOrbitMenuProps> = ({
           aria-expanded={isOpen}
           aria-label={isOpen ? 'Close player menu' : 'Open player radial menu'}
           data-testid="single-fab"
-          className={`relative flex h-14 w-14 items-center justify-center rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${glassClass} ${
+          className={`glass-enter relative flex h-14 w-14 items-center justify-center rounded-full transition-all duration-200 glass-focus ${fabGlassClass} ${
             isOpen
-              ? 'scale-95 border-[#D4AF6A]/70'
+              ? 'scale-95 border-[#D4AF6A]/70!'
               : isCleanDimmed
                 ? 'opacity-45 hover:scale-105 hover:opacity-100'
-                : 'opacity-90 hover:scale-105 hover:opacity-100'
+                : 'opacity-90 hover:scale-105 hover:opacity-100 active:scale-90'
           }`}
           style={{
             backgroundImage: `radial-gradient(circle at 32% 28%, rgba(${ambientColor.r}, ${ambientColor.g}, ${ambientColor.b}, 0.28), rgba(12, 13, 17, 0.2) 75%)`,

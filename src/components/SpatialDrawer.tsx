@@ -18,6 +18,16 @@ import type {
   SubtitleToken,
 } from '../types/player';
 import { formatSmpteTimecode } from '../utils/framingMath';
+import {
+  GlassButton,
+  GlassChip,
+  GlassIconButton,
+  GlassScrim,
+  GlassSegmented,
+  GlassSlider,
+  GlassSurface,
+  GlassToggle,
+} from './glass/Glass';
 
 interface SpatialDrawerProps {
   isOpen: boolean;
@@ -155,21 +165,14 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
       data-testid="spatial-drawer"
     >
       {/* Tap-outside dismiss layer */}
-      <button
-        type="button"
-        aria-label="Close studio controls"
-        onClick={onClose}
-        className="absolute inset-0 cursor-default bg-black/25 transition-opacity"
-      />
+      <GlassScrim label="Close studio controls" onClick={onClose} />
 
-      {/* Single Docked Right-Side Spatial Glass Drawer (Thumb-friendly bottom sheet on mobile) */}
-      <aside
-        className={`relative z-10 flex max-h-[80dvh] w-full flex-col overflow-hidden rounded-t-3xl md:m-4 md:max-h-none md:w-[392px] md:rounded-2xl ${
-          resilience.shouldUseBlur ? 'spatial-glass' : 'spatial-glass-lowspec'
-        }`}
-        style={{
-          backgroundImage: `linear-gradient(160deg, rgba(${ambientColor.r}, ${ambientColor.g}, ${ambientColor.b}, 0.13) 0%, rgba(12, 13, 17, 0) 58%)`,
-        }}
+      {/* Single Docked Right-Side Liquid Glass Drawer (Thumb-friendly bottom sheet on mobile) */}
+      <GlassSurface
+        material="frosted"
+        lowSpec={!resilience.shouldUseBlur}
+        ambient={ambientColor}
+        className="relative z-10 flex max-h-[80dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:m-4 md:max-h-none md:w-[392px] md:rounded-[22px]"
       >
         {/* Drawer Header */}
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
@@ -182,43 +185,19 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close controls drawer"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-white/10 hover:text-[#F5F4F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A]"
-          >
+          <GlassIconButton label="Close controls drawer" onClick={onClose}>
             <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </GlassIconButton>
         </div>
 
         {/* Segmented Tab Strip */}
         <div className="px-5 pt-3.5">
-          <div
-            role="tablist"
-            aria-label="Control categories"
-            className="grid grid-cols-4 gap-1 rounded-xl border border-white/10 bg-black/30 p-1"
-          >
-            {tabs.map((tab) => {
-              const selected = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => onSelectTab(tab.id)}
-                  className={`min-h-[36px] rounded-lg px-2 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
-                    selected
-                      ? 'bg-[#F5F4F0] text-[#060608]'
-                      : 'text-zinc-400 hover:text-[#F5F4F0]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+          <GlassSegmented
+            label="Control categories"
+            options={tabs}
+            value={activeTab}
+            onChange={onSelectTab}
+          />
         </div>
 
         {/* Scrollable Section Content */}
@@ -248,10 +227,8 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                         type="button"
                         onClick={() => onSelectFraming(preset.id)}
                         aria-pressed={active}
-                        className={`flex min-h-[56px] flex-col items-start justify-center rounded-xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
-                          active
-                            ? 'border-[#D4AF6A]/60 bg-[#D4AF6A]/15 text-[#F5F4F0]'
-                            : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.07]'
+                        className={`glass-row glass-focus flex min-h-[56px] flex-col items-start justify-center px-3.5 py-2.5 text-left ${
+                          active ? 'glass-row-active' : ''
                         }`}
                       >
                         <span className="flex items-center gap-1.5 text-xs font-semibold">
@@ -279,20 +256,11 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                       Edge color sampled from active frame
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={ambientGlowEnabled}
-                    aria-label="Toggle ambient glow"
-                    onClick={onToggleAmbientGlow}
-                    className={`min-h-[36px] rounded-xl border px-3.5 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
-                      ambientGlowEnabled
-                        ? 'border-[#D4AF6A]/60 bg-[#D4AF6A]/20 text-[#F5F4F0]'
-                        : 'border-white/12 bg-white/[0.04] text-zinc-400'
-                    }`}
-                  >
-                    {ambientGlowEnabled ? 'On' : 'Off'}
-                  </button>
+                  <GlassToggle
+                    label="Toggle ambient glow"
+                    checked={ambientGlowEnabled}
+                    onToggle={onToggleAmbientGlow}
+                  />
                 </div>
 
                 {ambientGlowEnabled ? (
@@ -303,18 +271,13 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                         {ambientIntensity}%
                       </span>
                     </div>
-                    <input
-                      type="range"
+                    <GlassSlider
+                      label="Ambient glow intensity"
                       min={10}
                       max={100}
                       step={5}
                       value={ambientIntensity}
-                      aria-label="Ambient glow intensity"
-                      onChange={(e) => onAmbientIntensityChange(Number(e.target.value))}
-                      className="cinema-slider w-full"
-                      style={{
-                        background: `linear-gradient(to right, #D4AF6A 0%, #D4AF6A ${ambientIntensity}%, rgba(255,255,255,0.2) ${ambientIntensity}%, rgba(255,255,255,0.2) 100%)`,
-                      }}
+                      onChange={onAmbientIntensityChange}
                     />
                   </div>
                 ) : null}
@@ -334,20 +297,11 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                         : 'Neutral · picture exactly as encoded'}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={cinemaLookEnabled}
-                    aria-label="Toggle cinema look"
-                    onClick={onToggleCinemaLook}
-                    className={`min-h-[36px] rounded-xl border px-3.5 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
-                      cinemaLookEnabled
-                        ? 'border-[#D4AF6A]/60 bg-[#D4AF6A]/20 text-[#F5F4F0]'
-                        : 'border-white/12 bg-white/[0.04] text-zinc-400'
-                    }`}
-                  >
-                    {cinemaLookEnabled ? 'Vivid' : 'Standard'}
-                  </button>
+                  <GlassToggle
+                    label="Toggle cinema look"
+                    checked={cinemaLookEnabled}
+                    onToggle={onToggleCinemaLook}
+                  />
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
@@ -359,20 +313,11 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                       Reduces glass blur & frame sampling
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={lowSpecOverride}
-                    aria-label="Toggle low-spec hardware mode"
-                    onClick={onToggleLowSpec}
-                    className={`min-h-[36px] rounded-xl border px-3.5 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
-                      lowSpecOverride
-                        ? 'border-[#D4AF6A]/60 bg-[#D4AF6A]/20 text-[#F5F4F0]'
-                        : 'border-white/12 bg-white/[0.04] text-zinc-400'
-                    }`}
-                  >
-                    {lowSpecOverride ? 'Eco On' : 'Auto'}
-                  </button>
+                  <GlassToggle
+                    label="Toggle low-spec hardware mode"
+                    checked={lowSpecOverride}
+                    onToggle={onToggleLowSpec}
+                  />
                 </div>
               </section>
 
@@ -383,23 +328,16 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                   Playback Speed
                 </h3>
                 <div className="grid grid-cols-5 gap-1.5">
-                  {PLAYBACK_SPEEDS.map((speed) => {
-                    const active = playbackSpeed === speed;
-                    return (
-                      <button
-                        key={speed}
-                        type="button"
-                        onClick={() => onSelectSpeed(speed)}
-                        className={`font-timecode min-h-[38px] rounded-xl border text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
-                          active
-                            ? 'border-[#D4AF6A]/60 bg-[#D4AF6A]/20 font-semibold text-[#F5F4F0]'
-                            : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
-                        }`}
-                      >
-                        {speed}x
-                      </button>
-                    );
-                  })}
+                  {PLAYBACK_SPEEDS.map((speed) => (
+                    <GlassChip
+                      key={speed}
+                      active={playbackSpeed === speed}
+                      onClick={() => onSelectSpeed(speed)}
+                      className="font-timecode flex items-center justify-center text-xs"
+                    >
+                      {speed}x
+                    </GlassChip>
+                  ))}
                 </div>
               </section>
             </>
@@ -420,10 +358,8 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                         key={film.id}
                         type="button"
                         onClick={() => onSelectFilm(film.id)}
-                        className={`flex min-h-[48px] w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
-                          selected
-                            ? 'border-[#D4AF6A]/60 bg-[#D4AF6A]/15 text-[#F5F4F0]'
-                            : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.07]'
+                        className={`glass-row glass-focus flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left ${
+                          selected ? 'glass-row-active' : ''
                         }`}
                       >
                         <div className="min-w-0">
@@ -464,10 +400,8 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                         key={track.id}
                         type="button"
                         onClick={() => onSelectAudioTrack(track.id)}
-                        className={`flex min-h-[44px] w-full items-center justify-between rounded-xl border px-3.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
-                          selected
-                            ? 'border-[#D4AF6A]/60 bg-[#D4AF6A]/15 text-[#F5F4F0]'
-                            : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.07]'
+                        className={`glass-row glass-focus flex w-full items-center justify-between px-3.5 py-2 text-left text-xs ${
+                          selected ? 'glass-row-active' : ''
                         }`}
                       >
                         <span>
@@ -500,10 +434,8 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                         key={sub.id}
                         type="button"
                         onClick={() => onSelectSubtitleTrack(sub.id)}
-                        className={`flex min-h-[44px] w-full items-center justify-between rounded-xl border px-3.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
-                          selected
-                            ? 'border-[#D4AF6A]/60 bg-[#D4AF6A]/15 text-[#F5F4F0]'
-                            : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.07]'
+                        className={`glass-row glass-focus flex w-full items-center justify-between px-3.5 py-2 text-left text-xs ${
+                          selected ? 'glass-row-active' : ''
                         }`}
                       >
                         <span>
@@ -527,23 +459,16 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                   Playback Speed
                 </h3>
                 <div className="grid grid-cols-5 gap-1.5">
-                  {PLAYBACK_SPEEDS.map((speed) => {
-                    const active = playbackSpeed === speed;
-                    return (
-                      <button
-                        key={speed}
-                        type="button"
-                        onClick={() => onSelectSpeed(speed)}
-                        className={`font-timecode min-h-[40px] rounded-xl border text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
-                          active
-                            ? 'border-[#D4AF6A]/60 bg-[#D4AF6A]/20 font-semibold text-[#F5F4F0]'
-                            : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/[0.08]'
-                        }`}
-                      >
-                        {speed}x
-                      </button>
-                    );
-                  })}
+                  {PLAYBACK_SPEEDS.map((speed) => (
+                    <GlassChip
+                      key={speed}
+                      active={playbackSpeed === speed}
+                      onClick={() => onSelectSpeed(speed)}
+                      className="font-timecode flex items-center justify-center text-xs"
+                    >
+                      {speed}x
+                    </GlassChip>
+                  ))}
                 </div>
               </section>
 
@@ -558,7 +483,7 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => videoInputRef.current?.click()}
-                    className="flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A]"
+                    className="glass-btn-secondary glass-focus min-h-[42px] px-3 text-xs"
                   >
                     <Film className="h-3.5 w-3.5 text-[#E2C17D]" aria-hidden="true" />
                     <span className="whitespace-nowrap">Load Video</span>
@@ -567,7 +492,7 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => subInputRef.current?.click()}
-                    className="flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-3 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A]"
+                    className="glass-btn-secondary glass-focus min-h-[42px] px-3 text-xs"
                   >
                     <Upload className="h-3.5 w-3.5 text-[#E2C17D]" aria-hidden="true" />
                     <span className="whitespace-nowrap">Load SRT/VTT</span>
@@ -628,34 +553,25 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                     Tap any word in the player or transcript
                   </p>
                 </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={subtitlesEnabled}
-                  aria-label="Toggle subtitle visibility"
-                  onClick={onToggleSubtitles}
-                  className={`min-h-[34px] rounded-xl border px-3 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
-                    subtitlesEnabled
-                      ? 'border-[#D4AF6A]/60 bg-[#D4AF6A]/20 text-[#F5F4F0]'
-                      : 'border-white/12 bg-white/[0.04] text-zinc-400'
-                  }`}
-                >
-                  {subtitlesEnabled ? 'Visible' : 'Hidden'}
-                </button>
+                <GlassToggle
+                  label="Toggle subtitle visibility"
+                  checked={subtitlesEnabled}
+                  onToggle={onToggleSubtitles}
+                />
               </div>
 
               <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={() => setShowSrtPasteBox((v) => !v)}
-                  className="text-xs font-medium text-[#E2C17D] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A]"
+                  className="glass-pill glass-focus px-3 text-xs font-medium"
                 >
                   {showSrtPasteBox ? 'Hide SRT/VTT Paste' : 'Paste Custom SRT/VTT'}
                 </button>
               </div>
 
               {showSrtPasteBox ? (
-                <div className="space-y-2 rounded-xl border border-white/10 bg-black/30 p-3">
+                <div className="glass-row block space-y-2 p-3">
                   <label htmlFor="custom-srt-input" className="sr-only">
                     Paste SRT or WebVTT subtitle content
                   </label>
@@ -667,17 +583,17 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                     placeholder="00:00:01,000 --> 00:00:05,000&#10;Paste SRT or WebVTT cues here..."
                     className="w-full rounded-lg border border-white/10 bg-black/40 p-2.5 text-xs text-[#F5F4F0] placeholder:text-zinc-500 focus:border-[#D4AF6A] focus:outline-none"
                   />
-                  <button
-                    type="button"
+                  <GlassButton
+                    variant="primary"
                     disabled={!customSrtDraft.trim()}
                     onClick={() => {
                       onApplyCustomSubtitleText(customSrtDraft);
                       setShowSrtPasteBox(false);
                     }}
-                    className="flex min-h-[38px] w-full items-center justify-center rounded-lg bg-[#D4AF6A] text-xs font-semibold text-[#060608] transition-colors hover:bg-[#E2C17D] disabled:opacity-40"
+                    className="w-full"
                   >
                     Parse & Apply Subtitles
-                  </button>
+                  </GlassButton>
                 </div>
               ) : null}
 
@@ -691,7 +607,7 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                   value={subtitleFilter}
                   onChange={(e) => setSubtitleFilter(e.target.value)}
                   placeholder="Filter dialogue or speaker..."
-                  className="min-h-[40px] w-full rounded-xl border border-white/12 bg-black/30 px-3.5 text-xs text-[#F5F4F0] placeholder:text-zinc-500 focus:border-[#D4AF6A] focus:outline-none"
+                  className="glass-row w-full px-3.5 placeholder:text-zinc-500 focus:outline-none"
                 />
               </div>
 
@@ -707,11 +623,7 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                     return (
                       <div
                         key={cue.id}
-                        className={`rounded-xl border p-3 transition-colors ${
-                          isCurrent
-                            ? 'border-[#D4AF6A]/60 bg-[#D4AF6A]/12'
-                            : 'border-white/8 bg-white/[0.03]'
-                        }`}
+                        className={`glass-row ${isCurrent ? 'glass-row-active' : ''} block p-3`}
                       >
                         <div className="mb-1.5 flex items-center justify-between gap-2">
                           <button
@@ -799,7 +711,7 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => onTriggerManualQuiz()}
-                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#D4AF6A] px-4 text-xs font-semibold text-[#060608] transition-colors hover:bg-[#E2C17D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F4F0]"
+                className="glass-btn-primary glass-focus min-h-[44px] w-full px-4 text-xs"
               >
                 <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="whitespace-nowrap">Run شناسنامه Identity Check</span>
@@ -821,7 +733,7 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                       key={q.id}
                       type="button"
                       onClick={() => onTriggerManualQuiz(q)}
-                      className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A]"
+                      className="glass-row glass-focus flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs"
                     >
                       <div className="min-w-0">
                         <p className="truncate font-medium text-zinc-200">
@@ -846,7 +758,7 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
             </section>
           ) : null}
         </div>
-      </aside>
+      </GlassSurface>
     </div>
   );
 };

@@ -4,6 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Minimize2, X } from 'lucide-react';
 import { DEMO_CINEMA_FILMS } from './data/demoCinema';
 import type {
   ActiveControlLayer,
@@ -40,6 +41,7 @@ import { TokenInspectorCard } from './components/TokenInspectorCard';
 import { IdentityQuizOverlay } from './components/IdentityQuizOverlay';
 import { MicroFeedbackBadge } from './components/MicroFeedbackBadge';
 import { cuesToSrt, leavePlayer, readHandoff, savePosition } from './utils/handoff';
+import { GlassIconButton } from './components/glass/Glass';
 
 // Neutral fallback palette and an offline-safe 1x1 plate used while a real
 // local file (not a demo reel) owns the stage, so ambient and poster effects
@@ -62,6 +64,7 @@ export default function App() {
   const lastSavedSecondRef = useRef(-1);
   const timelineTimerRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
+  const fullscreenControlsTimerRef = useRef<number | null>(null);
 
   // The film PETROS -ART handed over when its Play button was pressed, if any.
   const [handoff] = useState(() => readHandoff());
@@ -161,6 +164,9 @@ export default function App() {
   const [isMuted, setIsMuted] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [cleanModeDimmed, setCleanModeDimmed] = useState(false);
+  // Fullscreen cinema mode: every control fades away after 3 seconds of
+  // stillness; a tap on the picture brings them back for 3 seconds.
+  const [fullscreenControlsVisible, setFullscreenControlsVisible] = useState(true);
 
   // Auto-hidden ultra-thin timeline state (hidden by default during idle playback)
   const [timelineRevealed, setTimelineRevealed] = useState(false);
@@ -420,24 +426,51 @@ export default function App() {
   );
 
   const handleStageTap = useCallback(() => {
+    // In fullscreen with controls hidden, a tap first brings the controls
+    // back for 3 seconds instead of pausing the film.
+    if (isFullscreen && !fullscreenControlsVisible) {
+      wakeFullscreenControls();
+      return;
+    }
     setIsPlaying((prev) => {
       const next = !prev;
       showFeedback(next ? 'Playing' : 'Paused');
       return next;
     });
     revealTimelineBriefly();
-  }, [revealTimelineBriefly, showFeedback]);
+    if (isFullscreen) {
+      wakeFullscreenControls();
+    }
+  }, [
+    isFullscreen,
+    fullscreenControlsVisible,
+    revealTimelineBriefly,
+    showFeedback,
+    wakeFullscreenControls,
+  ]);
 
   const handleToggleFullscreenOrClean = useCallback(async () => {
     const container = stageContainerRef.current;
     if (!container) {
       return;
     }
+    const lockableOrientation = screen.orientation as
+      | (ScreenOrientation & {
+          lock?: (orientation: 'landscape') => Promise<void>;
+          unlock?: () => void;
+        })
+      | undefined;
     try {
       if (!document.fullscreenElement && container.requestFullscreen) {
+        // Cinema mode: video only, landscape where the device allows it.
+        setActiveLayer('none');
         await container.requestFullscreen();
+        void lockableOrientation?.lock?.('landscape').catch(() => {
+          /* orientation lock is a progressive enhancement */
+        });
         showFeedback('Fullscreen');
       } else if (document.fullscreenElement && document.exitFullscreen) {
+        lockableOrientation?.unlock?.();
         await document.exitFullscreen();
         showFeedback('Windowed');
       } else {
@@ -462,6 +495,43 @@ export default function App() {
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
+
+  // Fullscreen cinema mode: controls wake on any input and fade away after
+  // three quiet seconds so only the film remains.
+  const wakeFullscreenControls = useCallback(() => {
+    setFullscreenControlsVisible(true);
+    if (fullscreenControlsTimerRef.current !== null) {
+      window.clearTimeout(fullscreenControlsTimerRef.current);
+    }
+    fullscreenControlsTimerRef.current = window.setTimeout(() => {
+      setFullscreenControlsVisible(false);
+    }, 3000);
+  }, []);
+
+  useEffect(() => {
+    if (!isFullscreen) {
+      setFullscreenControlsVisible(true);
+      if (fullscreenControlsTimerRef.current !== null) {
+        window.clearTimeout(fullscreenControlsTimerRef.current);
+        fullscreenControlsTimerRef.current = null;
+      }
+      return;
+    }
+    wakeFullscreenControls();
+    const onActivity = () => wakeFullscreenControls();
+    window.addEventListener('pointerdown', onActivity);
+    window.addEventListener('pointermove', onActivity);
+    window.addEventListener('keydown', onActivity);
+    return () => {
+      window.removeEventListener('pointerdown', onActivity);
+      window.removeEventListener('pointermove', onActivity);
+      window.removeEventListener('keydown', onActivity);
+      if (fullscreenControlsTimerRef.current !== null) {
+        window.clearTimeout(fullscreenControlsTimerRef.current);
+        fullscreenControlsTimerRef.current = null;
+      }
+    };
+  }, [isFullscreen, wakeFullscreenControls]);
 
   // Wire the 6 Radial Arc actions cleanly
   const handleSelectRadialAction = useCallback(
@@ -653,6 +723,8 @@ export default function App() {
 
   const sidePanelOpen = activeLayer === 'drawer' || activeLayer === 'chapters';
   const showTimeline = timelineRevealed || isScrubbing || edgeHovering;
+  // In fullscreen cinema mode everything but the film disappears after 3s.
+  const fullscreenControlsHidden = isFullscreen && !fullscreenControlsVisible;
 
   return (
     <main
@@ -700,16 +772,33 @@ export default function App() {
         seekCommandRef={seekCommandRef}
       />
 
-      {/* A way back to the PETROS -ART page that opened this player */}
-      <button
-        type="button"
-        onClick={leavePlayer}
-        aria-label="Back to PETROS -ART"
-        className="fixed left-3 top-3 z-40 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#D4AF6A]/60 bg-black/60 px-3.5 font-mono text-[11px] font-semibold tracking-[0.08em] text-[#F5EBD9] backdrop-blur-md transition active:scale-95"
-        style={{ top: 'max(12px, env(safe-area-inset-top))', left: 'max(12px, env(safe-area-inset-left))' }}
-      >
-        <span aria-hidden="true">←</span> PETROS -ART
-      </button>
+      {/* Close the player and return where it was opened from */}
+      {!fullscreenControlsHidden ? (
+        <button
+          type="button"
+          onClick={leavePlayer}
+          aria-label="Close player"
+          className="glass-liquid glass-focus glass-enter fixed left-3 top-3 z-40 inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 text-[11px] font-semibold tracking-[0.08em] text-[#F5F4F0] transition active:scale-95"
+          style={{ top: 'max(12px, env(safe-area-inset-top))', left: 'max(12px, env(safe-area-inset-left))' }}
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>بستن</span>
+        </button>
+      ) : null}
+
+      {/* Exit fullscreen — floating in the top-right corner while controls are awake */}
+      {isFullscreen && !fullscreenControlsHidden ? (
+        <GlassIconButton
+          label="Exit fullscreen"
+          onClick={() => {
+            setActiveLayer('none');
+            void handleToggleFullscreenOrClean();
+          }}
+          className="glass-enter fixed right-3 top-3 z-40 rounded-full!"
+        >
+          <Minimize2 className="h-4 w-4" aria-hidden="true" />
+        </GlassIconButton>
+      ) : null}
 
       {/* Tap-stage to play/pause & briefly reveal ultra-thin playhead */}
       {activeLayer === 'none' && !embedUrl ? (
@@ -738,7 +827,7 @@ export default function App() {
       <MinimalTimelineBar
         currentTimeSec={currentTimeSec}
         durationSec={durationSec}
-        visible={showTimeline && activeLayer === 'none'}
+        visible={showTimeline && activeLayer === 'none' && !fullscreenControlsHidden}
         drawerOpen={sidePanelOpen}
         onSeek={(sec) => {
           handleSeek(sec);
@@ -753,7 +842,7 @@ export default function App() {
       />
 
       {/* Single Floating Glassmorphic FAB + Radial/Orbital 6-Node Menu */}
-      {activeLayer === 'none' || activeLayer === 'radial' ? (
+      {!fullscreenControlsHidden && (activeLayer === 'none' || activeLayer === 'radial') ? (
         <RadialOrbitMenu
           isOpen={activeLayer === 'radial'}
           isCleanDimmed={cleanModeDimmed}

@@ -2,6 +2,12 @@ import React from 'react';
 import { Clock, Play, X } from 'lucide-react';
 import type { AmbientColor, SelectedTokenState } from '../types/player';
 import { formatSmpteTimecode } from '../utils/framingMath';
+import {
+  GlassButton,
+  GlassIconButton,
+  GlassScrim,
+  GlassSurface,
+} from './glass/Glass';
 
 interface TokenInspectorCardProps {
   selected: SelectedTokenState | null;
@@ -12,6 +18,7 @@ interface TokenInspectorCardProps {
   onClose: () => void;
 }
 
+/** Floating glass word-insight popover. */
 export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
   selected,
   ambientColor,
@@ -35,21 +42,13 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
       aria-label={`Word insight for ${token.word}`}
       data-testid="token-inspector"
     >
-      {/* Click-outside dismiss scrim */}
-      <button
-        type="button"
-        aria-label="Close word insight"
-        onClick={onClose}
-        className="absolute inset-0 cursor-default bg-black/25 transition-opacity"
-      />
+      <GlassScrim label="Close word insight" onClick={onClose} />
 
-      <div
-        className={`relative z-10 w-full max-w-sm rounded-2xl p-5 transition-all duration-200 ${
-          useBlur ? 'spatial-glass' : 'spatial-glass-lowspec'
-        }`}
-        style={{
-          backgroundImage: `linear-gradient(155deg, rgba(${ambientColor.r}, ${ambientColor.g}, ${ambientColor.b}, 0.14) 0%, rgba(12, 13, 17, 0) 60%)`,
-        }}
+      <GlassSurface
+        material="floating"
+        lowSpec={!useBlur}
+        ambient={ambientColor}
+        className="relative z-10 w-full max-w-sm rounded-[22px] p-5"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -71,14 +70,9 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
             ) : null}
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Dismiss word insight"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-zinc-400 transition-colors hover:bg-white/10 hover:text-[#F5F4F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A]"
-          >
+          <GlassIconButton label="Dismiss word insight" onClick={onClose}>
             <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          </GlassIconButton>
         </div>
 
         <div className="my-3.5 h-px bg-white/10" />
@@ -112,27 +106,27 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
         </div>
 
         <div className="mt-5 flex items-center gap-2.5">
-          <button
-            type="button"
+          <GlassButton
+            variant="secondary"
             onClick={() => onJumpToCue(cue.startSec)}
-            className="flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/5 px-3.5 text-xs font-medium text-[#F5F4F0] transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A]"
+            className="flex-1"
           >
             <Clock className="h-3.5 w-3.5 text-[#D4AF6A]" aria-hidden="true" />
             <span className="whitespace-nowrap">
               Jump to {formatSmpteTimecode(cue.startSec)}
             </span>
-          </button>
+          </GlassButton>
 
-          <button
-            type="button"
+          <GlassButton
+            variant="primary"
             onClick={onResume}
-            className="flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#D4AF6A] px-3.5 text-xs font-semibold text-[#060608] transition-colors hover:bg-[#E2C17D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F5F4F0]"
+            className="flex-1"
           >
             <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
             <span className="whitespace-nowrap">Resume</span>
-          </button>
+          </GlassButton>
         </div>
-      </div>
+      </GlassSurface>
     </div>
   );
 };
