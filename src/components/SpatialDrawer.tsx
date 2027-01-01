@@ -31,7 +31,9 @@ interface SpatialDrawerProps {
   ambientGlowEnabled: boolean;
   ambientIntensity: number;
   ambientColor: AmbientColor;
-  hdrEnabled: boolean;
+  cinemaLookEnabled: boolean;
+  /** True while a curated silent demo reel owns the stage. */
+  isDemoReel: boolean;
   lowSpecOverride: boolean;
   resilience: DeviceResilienceProfile;
   playbackSpeed: number;
@@ -45,7 +47,7 @@ interface SpatialDrawerProps {
   onSelectFraming: (preset: FramingPreset) => void;
   onToggleAmbientGlow: () => void;
   onAmbientIntensityChange: (intensity: number) => void;
-  onToggleHdr: () => void;
+  onToggleCinemaLook: () => void;
   onToggleLowSpec: () => void;
   onToggleSubtitles: () => void;
   onSelectSpeed: (speed: number) => void;
@@ -85,7 +87,8 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
   ambientGlowEnabled,
   ambientIntensity,
   ambientColor,
-  hdrEnabled,
+  cinemaLookEnabled,
+  isDemoReel,
   lowSpecOverride,
   resilience,
   playbackSpeed,
@@ -99,7 +102,7 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
   onSelectFraming,
   onToggleAmbientGlow,
   onAmbientIntensityChange,
-  onToggleHdr,
+  onToggleCinemaLook,
   onToggleLowSpec,
   onToggleSubtitles,
   onSelectSpeed,
@@ -323,25 +326,27 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <h3 className="text-xs font-semibold text-zinc-200">
-                      HDR Tone-Mapping
+                      Cinema Look
                     </h3>
                     <p className="mt-0.5 text-xs text-zinc-400">
-                      {hdrEnabled ? activeFilm.identity.colorProfile : 'Standard Rec.709'}
+                      {cinemaLookEnabled
+                        ? 'Picture adjustment · enhanced contrast & saturation'
+                        : 'Neutral · picture exactly as encoded'}
                     </p>
                   </div>
                   <button
                     type="button"
                     role="switch"
-                    aria-checked={hdrEnabled}
-                    aria-label="Toggle HDR tone mapping"
-                    onClick={onToggleHdr}
+                    aria-checked={cinemaLookEnabled}
+                    aria-label="Toggle cinema look"
+                    onClick={onToggleCinemaLook}
                     className={`min-h-[36px] rounded-xl border px-3.5 text-xs font-medium transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
-                      hdrEnabled
+                      cinemaLookEnabled
                         ? 'border-[#D4AF6A]/60 bg-[#D4AF6A]/20 text-[#F5F4F0]'
                         : 'border-white/12 bg-white/[0.04] text-zinc-400'
                     }`}
                   >
-                    {hdrEnabled ? 'HDR10' : 'Rec.709'}
+                    {cinemaLookEnabled ? 'Vivid' : 'Standard'}
                   </button>
                 </div>
 
@@ -445,6 +450,12 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                 <h3 className="mb-2.5 text-xs font-semibold text-zinc-300">
                   Audio Track
                 </h3>
+                {isDemoReel ? (
+                  <p className="mb-2 text-[11px] leading-snug text-zinc-500">
+                    Demo reels are silent — this list is illustrative metadata,
+                    not a live audio switch.
+                  </p>
+                ) : null}
                 <div className="space-y-2">
                   {activeFilm.audioTracks.map((track) => {
                     const selected = track.id === activeAudioTrackId;
@@ -798,7 +809,12 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                 <p className="text-xs font-semibold text-zinc-300">
                   Scheduled Checkpoints
                 </p>
-                {activeFilm.quizQuestions.map((q) => {
+                {activeFilm.quizQuestions.length === 0 ? (
+                  <p className="py-2 text-[11px] text-zinc-500">
+                    No identity checkpoints exist for this media.
+                  </p>
+                ) : (
+                  activeFilm.quizQuestions.map((q) => {
                   const done = completedQuizIds.has(q.id);
                   return (
                     <button
@@ -824,7 +840,8 @@ export const SpatialDrawer: React.FC<SpatialDrawerProps> = ({
                       </span>
                     </button>
                   );
-                })}
+                  })
+                )}
               </div>
             </section>
           ) : null}

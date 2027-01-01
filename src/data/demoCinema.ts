@@ -42,7 +42,7 @@ export const DEMO_CINEMA_FILMS: CinemaFilm[] = [
         label: 'Director Commentary',
         language: 'EN',
         channels: '2.0 Stereo',
-        codec: 'AAC Lossless',
+        codec: 'AAC-LC',
       },
     ],
     subtitleTracks: [

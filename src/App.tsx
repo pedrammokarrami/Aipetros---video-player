@@ -8,7 +8,9 @@ import { DEMO_CINEMA_FILMS } from './data/demoCinema';
 import type {
   ActiveControlLayer,
   AmbientColor,
+  CinemaFilm,
   DrawerTab,
+  FilmIdentityCard,
   FramingPreset,
   IdentityQuestion,
   SelectedTokenState,
@@ -38,6 +40,20 @@ import { TokenInspectorCard } from './components/TokenInspectorCard';
 import { IdentityQuizOverlay } from './components/IdentityQuizOverlay';
 import { MicroFeedbackBadge } from './components/MicroFeedbackBadge';
 import { cuesToSrt, leavePlayer, readHandoff, savePosition } from './utils/handoff';
+
+// Neutral fallback palette and an offline-safe 1x1 plate used while a real
+// local file (not a demo reel) owns the stage, so ambient and poster effects
+// never borrow the demo film's colors or artwork.
+const NEUTRAL_PALETTE = {
+  r: 34,
+  g: 34,
+  b: 40,
+  accentR: 122,
+  accentG: 122,
+  accentB: 130,
+};
+const TRANSPARENT_POSTER =
+  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 export default function App() {
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
@@ -80,12 +96,66 @@ export default function App() {
     [activeFilmId],
   );
 
+  // What is actually on the stage right now. Demo reels keep their curated
+  // identity, cues and quizzes; a real local file or a provider embed never
+  // inherits them, so demo-only content can no longer interrupt real media.
+  const presentationFilm = useMemo<CinemaFilm>(() => {
+    if (!localVideoUrl && !embedUrl) {
+      return activeFilm;
+    }
+    const title = localVideoName ?? handoff?.title ?? 'External video';
+    const identity: FilmIdentityCard = {
+      nativeTitle: handoff?.subtitle || title,
+      title,
+      year: new Date().getFullYear(),
+      runtimeSec: 0,
+      director: '—',
+      cinematographer: '—',
+      aspectRatio: '—',
+      resolutionBadge: 'Source file',
+      colorProfile: 'As encoded',
+      origin: 'Local',
+      synopsis: 'No curated identity card exists for this media.',
+      productionNote: '',
+    };
+    return {
+      id: 'active-session',
+      posterUrl: TRANSPARENT_POSTER,
+      basePalette: NEUTRAL_PALETTE,
+      focalPoint: { x: 0.5, y: 0.5 },
+      identity,
+      audioTracks: [
+        {
+          id: 'session-default-audio',
+          label: 'Default',
+          language: '—',
+          channels: 'Stereo',
+          codec: '—',
+        },
+      ],
+      subtitleTracks: [],
+      annotations: {},
+      quizQuestions: [],
+    };
+  }, [activeFilm, localVideoUrl, embedUrl, localVideoName, handoff]);
+
+  // The handoff source is only persisted to when the handoff media itself is
+  // the active stage — not while the user browses demo reels or loads another
+  // local file over it.
+  const activeHandoffSrc =
+    handoff?.src && (embedUrl || localVideoUrl === handoff.src)
+      ? handoff.src
+      : null;
+
   // Playback state
   const [isPlaying, setIsPlaying] = useState(true);
-  const [currentTimeSec, setCurrentTimeSec] = useState(handoff?.startAt ?? 1.5);
+  const [currentTimeSec, setCurrentTimeSec] = useState(handoff?.startAt ?? 0);
   const [durationSec, setDurationSec] = useState(
     () => handoff?.durationSec || (embedUrl ? 86400 : activeFilm.identity.runtimeSec),
   );
+  // Positions are only persisted once the engine has confirmed time at or past
+  // the resume point, so an early zero reading cannot erase saved progress.
+  const resumeBaselineRef = useRef(handoff?.startAt ?? 0);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [volume, setVolume] = useState(0.85);
   const [isMuted, setIsMuted] = useState(false);
@@ -106,7 +176,7 @@ export default function App() {
     g: activeFilm.basePalette.g,
     b: activeFilm.basePalette.b,
   });
-  const [hdrEnabled, setHdrEnabled] = useState(true);
+  const [cinemaLookEnabled, setCinemaLookEnabled] = useState(true);
   const [lowSpecOverride, setLowSpecOverride] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
@@ -179,16 +249,16 @@ export default function App() {
   // Parse active SRT/VTT subtitle cues cleanly
   const parsedCues = useMemo(() => {
     if (customSubtitleRaw) {
-      return parseSubtitles(customSubtitleRaw, activeFilm.annotations);
+      return parseSubtitles(customSubtitleRaw, presentationFilm.annotations);
     }
     const track =
-      activeFilm.subtitleTracks.find((t) => t.id === activeSubtitleTrackId) ??
-      activeFilm.subtitleTracks[0];
+      presentationFilm.subtitleTracks.find((t) => t.id === activeSubtitleTrackId) ??
+      presentationFilm.subtitleTracks[0];
     if (!track) {
       return [];
     }
-    return parseSubtitles(track.rawContent, activeFilm.annotations);
-  }, [activeFilm, activeSubtitleTrackId, customSubtitleRaw]);
+    return parseSubtitles(track.rawContent, presentationFilm.annotations);
+  }, [presentationFilm, activeSubtitleTrackId, customSubtitleRaw]);
 
   const activeCue = useMemo(
     () => findActiveCue(parsedCues, currentTimeSec),
@@ -262,8 +332,8 @@ export default function App() {
     (explicitQuestion?: IdentityQuestion) => {
       const nextQuestion =
         explicitQuestion ??
-        activeFilm.quizQuestions.find((q) => !completedQuizIds.has(q.id)) ??
-        activeFilm.quizQuestions[0];
+        presentationFilm.quizQuestions.find((q) => !completedQuizIds.has(q.id)) ??
+        presentationFilm.quizQuestions[0];
 
       if (!nextQuestion) {
         showFeedback('No identity quiz cues on this reel');
@@ -277,7 +347,7 @@ export default function App() {
       setQuizEvaluation(null);
       setActiveLayer('identity-quiz');
     },
-    [activeFilm.quizQuestions, completedQuizIds, isPlaying, showFeedback],
+    [presentationFilm.quizQuestions, completedQuizIds, isPlaying, showFeedback],
   );
 
   // Playback clock updates & automatic mid-playback شناسنامه Check cue trigger
@@ -287,18 +357,24 @@ export default function App() {
       previousTimeRef.current = nextTimeSec;
       setCurrentTimeSec(nextTimeSec);
 
-      // Remember where the film is, so PETROS -ART continues from the same second.
-      if (handoff?.src) {
+      // Remember where the film is, so PETROS -ART continues from the same
+      // second. Only writes once the engine reports time at or past the
+      // resume baseline, and only while the handoff media is on the stage.
+      if (activeHandoffSrc) {
         const second = Math.floor(nextTimeSec);
-        if (second !== lastSavedSecondRef.current) {
+        if (
+          second !== lastSavedSecondRef.current &&
+          nextTimeSec >= resumeBaselineRef.current
+        ) {
           lastSavedSecondRef.current = second;
-          savePosition(handoff.src, nextTimeSec, durationSec);
+          resumeBaselineRef.current = 0;
+          savePosition(activeHandoffSrc, nextTimeSec, durationSec);
         }
       }
 
       if (!external && activeLayer === 'none' && isPlaying) {
         const triggered = findTriggeredQuizCue(
-          activeFilm.quizQuestions,
+          presentationFilm.quizQuestions,
           prevTimeSec,
           nextTimeSec,
           completedQuizIds,
@@ -313,7 +389,15 @@ export default function App() {
         }
       }
     },
-    [activeFilm.quizQuestions, activeLayer, completedQuizIds, isPlaying, external, handoff, durationSec],
+    [
+      presentationFilm.quizQuestions,
+      activeLayer,
+      completedQuizIds,
+      isPlaying,
+      external,
+      activeHandoffSrc,
+      durationSec,
+    ],
   );
 
   const handleSeek = useCallback(
@@ -515,16 +599,16 @@ export default function App() {
     if (!activeQuizQuestion) {
       return;
     }
-    const idx = activeFilm.quizQuestions.findIndex(
+    const idx = presentationFilm.quizQuestions.findIndex(
       (q) => q.id === activeQuizQuestion.id,
     );
     const nextQ =
-      activeFilm.quizQuestions[idx + 1] ?? activeFilm.quizQuestions[0];
+      presentationFilm.quizQuestions[idx + 1] ?? presentationFilm.quizQuestions[0];
     if (nextQ) {
       setActiveQuizQuestion(nextQ);
       setQuizEvaluation(null);
     }
-  }, [activeFilm.quizQuestions, activeQuizQuestion]);
+  }, [presentationFilm.quizQuestions, activeQuizQuestion]);
 
   const handleUploadLocalVideo = useCallback(
     (file: File) => {
@@ -532,12 +616,27 @@ export default function App() {
         URL.revokeObjectURL(localVideoUrl);
       }
       const url = URL.createObjectURL(file);
+      // A fresh session: nothing from the demo reel or a previous film carries
+      // over into the user's own media.
       setLocalVideoUrl(url);
       setLocalVideoName(file.name);
+      setCustomSubtitleRaw(null);
+      setDurationSec(0);
       previousTimeRef.current = 0;
       setCurrentTimeSec(0);
+      lastSavedSecondRef.current = -1;
+      resumeBaselineRef.current = 0;
+      setCompletedQuizIds(new Set());
+      setSelectedToken(null);
+      setActiveQuizQuestion(null);
+      setQuizEvaluation(null);
+      setActiveAudioTrackId('session-default-audio');
+      setActiveSubtitleTrackId('');
+      setAmbientColor({ r: NEUTRAL_PALETTE.r, g: NEUTRAL_PALETTE.g, b: NEUTRAL_PALETTE.b });
       setIsPlaying(true);
-      showFeedback(`Playing ${file.name}`);
+      // Duration and play state are confirmed by the engine via metadata
+      // events, so nothing is announced as playing before it plays.
+      showFeedback(`Loading ${file.name}`);
     },
     [localVideoUrl, showFeedback],
   );
@@ -565,7 +664,7 @@ export default function App() {
     >
       {/* Layer 0: Decoupled 100% Full-Bleed Cinema Canvas (Zero top bar, zero bottom bar) */}
       <CinemaCanvasLayer
-        film={activeFilm}
+        film={presentationFilm}
         localVideoUrl={localVideoUrl}
         embedUrl={embedUrl}
         isPlaying={isPlaying}
@@ -577,10 +676,22 @@ export default function App() {
         framingPreset={framingPreset}
         ambientGlowEnabled={ambientGlowEnabled}
         ambientIntensity={ambientIntensity}
-        hdrEnabled={hdrEnabled}
+        cinemaLookEnabled={cinemaLookEnabled}
+        // Only the handoff's own media resumes (direct file or embed); a
+        // user-loaded file starts at zero.
+        resumeAtSec={
+          embedUrl || localVideoUrl === handoff?.src ? handoff?.startAt ?? 0 : 0
+        }
         resilience={resilience}
         onTimeUpdate={handleTimeUpdate}
-        onDurationResolved={(dur) => setDurationSec(dur)}
+        onDurationResolved={(dur) => {
+          setDurationSec(dur);
+          // A resume point past the real duration cannot be honored; start
+          // over and let fresh progress overwrite the stale record.
+          if (dur > 0 && resumeBaselineRef.current >= dur) {
+            resumeBaselineRef.current = 0;
+          }
+        }}
         onAmbientColorChange={setAmbientColor}
         onPlaybackEnded={() => {
           handleSeek(0);
@@ -663,7 +774,8 @@ export default function App() {
         isOpen={activeLayer === 'drawer'}
         activeTab={drawerTab}
         films={DEMO_CINEMA_FILMS}
-        activeFilm={activeFilm}
+        activeFilm={presentationFilm}
+        isDemoReel={!localVideoUrl && !embedUrl}
         localVideoName={localVideoName}
         cues={parsedCues}
         currentTimeSec={currentTimeSec}
@@ -671,7 +783,7 @@ export default function App() {
         ambientGlowEnabled={ambientGlowEnabled}
         ambientIntensity={ambientIntensity}
         ambientColor={ambientColor}
-        hdrEnabled={hdrEnabled}
+        cinemaLookEnabled={cinemaLookEnabled}
         lowSpecOverride={lowSpecOverride}
         resilience={resilience}
         playbackSpeed={playbackSpeed}
@@ -697,9 +809,9 @@ export default function App() {
           });
         }}
         onAmbientIntensityChange={setAmbientIntensity}
-        onToggleHdr={() => {
-          setHdrEnabled((prev) => {
-            showFeedback(!prev ? 'HDR10 Tone-Mapping' : 'Rec.709 Standard');
+        onToggleCinemaLook={() => {
+          setCinemaLookEnabled((prev) => {
+            showFeedback(!prev ? 'Cinema Look On' : 'Cinema Look Off');
             return !prev;
           });
         }}
@@ -721,7 +833,7 @@ export default function App() {
         }}
         onSelectAudioTrack={(trackId) => {
           setActiveAudioTrackId(trackId);
-          const found = activeFilm.audioTracks.find((t) => t.id === trackId);
+          const found = presentationFilm.audioTracks.find((t) => t.id === trackId);
           if (found) {
             showFeedback(`Audio · ${found.label}`);
           }
@@ -730,7 +842,9 @@ export default function App() {
           setCustomSubtitleRaw(null);
           setActiveSubtitleTrackId(trackId);
           setSubtitlesEnabled(true);
-          const found = activeFilm.subtitleTracks.find((t) => t.id === trackId);
+          const found = presentationFilm.subtitleTracks.find(
+            (t) => t.id === trackId,
+          );
           if (found) {
             showFeedback(`Subtitles · ${found.label}`);
           }
@@ -754,7 +868,18 @@ export default function App() {
           }
           setLocalVideoUrl(null);
           setLocalVideoName(null);
+          setCustomSubtitleRaw(null);
           setDurationSec(activeFilm.identity.runtimeSec);
+          lastSavedSecondRef.current = -1;
+          resumeBaselineRef.current = 0;
+          setCompletedQuizIds(new Set());
+          setActiveAudioTrackId(activeFilm.audioTracks[0]?.id ?? '');
+          setActiveSubtitleTrackId(activeFilm.subtitleTracks[0]?.id ?? '');
+          setAmbientColor({
+            r: activeFilm.basePalette.r,
+            g: activeFilm.basePalette.g,
+            b: activeFilm.basePalette.b,
+          });
           handleSeek(0);
           showFeedback(`Restored ${activeFilm.identity.title}`);
         }}
@@ -763,14 +888,14 @@ export default function App() {
       {/* Exclusive Active Tool Layer: Chapters & Seek Docked Panel */}
       <ChaptersSeekPanel
         isOpen={activeLayer === 'chapters'}
-        filmTitle={localVideoName ?? activeFilm.identity.title}
+        filmTitle={localVideoName ?? presentationFilm.identity.title}
         isPlaying={isPlaying}
         currentTimeSec={currentTimeSec}
         durationSec={durationSec}
         volume={volume}
         isMuted={isMuted}
         cues={parsedCues}
-        quizQuestions={activeFilm.quizQuestions}
+        quizQuestions={presentationFilm.quizQuestions}
         ambientColor={ambientColor}
         useBlur={resilience.shouldUseBlur}
         onTogglePlay={() =>
@@ -819,11 +944,11 @@ export default function App() {
       {/* Exclusive Active Tool Layer: Mid-Playback شناسنامه Identity Quiz */}
       <IdentityQuizOverlay
         question={activeLayer === 'identity-quiz' ? activeQuizQuestion : null}
-        identity={activeFilm.identity}
+        identity={presentationFilm.identity}
         evaluation={quizEvaluation}
         ambientColor={ambientColor}
         useBlur={resilience.shouldUseBlur}
-        hasNextQuestion={activeFilm.quizQuestions.length > 1}
+        hasNextQuestion={presentationFilm.quizQuestions.length > 1}
         onSelectAnswer={handleSelectQuizAnswer}
         onNextQuestion={handleNextQuizQuestion}
         onResume={dismissActiveLayer}

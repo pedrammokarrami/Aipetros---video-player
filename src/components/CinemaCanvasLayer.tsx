@@ -22,7 +22,10 @@ interface CinemaCanvasLayerProps {
   framingPreset: FramingPreset;
   ambientGlowEnabled: boolean;
   ambientIntensity: number;
-  hdrEnabled: boolean;
+  /** A picture look (contrast/saturation), not an HDR pipeline. */
+  cinemaLookEnabled: boolean;
+  /** Position to seek to once the engine resolves the media, if any. */
+  resumeAtSec?: number;
   resilience: DeviceResilienceProfile;
   onTimeUpdate: (timeSec: number) => void;
   onDurationResolved: (durationSec: number) => void;
@@ -48,7 +51,8 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
   framingPreset,
   ambientGlowEnabled,
   ambientIntensity,
-  hdrEnabled,
+  cinemaLookEnabled,
+  resumeAtSec = 0,
   resilience,
   onTimeUpdate,
   onDurationResolved,
@@ -68,7 +72,7 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
   const stateRef = useRef({
     isPlaying,
     playbackSpeed,
-    hdrEnabled,
+    cinemaLookEnabled,
     framingPreset,
     ambientGlowEnabled,
     ambientIntensity,
@@ -80,7 +84,7 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
   stateRef.current = {
     isPlaying,
     playbackSpeed,
-    hdrEnabled,
+    cinemaLookEnabled,
     framingPreset,
     ambientGlowEnabled,
     ambientIntensity,
@@ -104,6 +108,13 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
   };
 
   const internalTimeRef = useRef(currentTimeSec);
+  // Latest resume position, readable inside long-lived effects without
+  // re-subscribing them.
+  const resumeAtRef = useRef(resumeAtSec);
+  resumeAtRef.current = resumeAtSec;
+  // Marks which source has already had its resume seek applied, so a new
+  // local file starts from zero while a resumed one starts where it stopped.
+  const videoResumeAppliedRef = useRef<string | null>(null);
   const ambientColorRef = useRef<AmbientColor>({
     r: film.basePalette.r,
     g: film.basePalette.g,
@@ -137,7 +148,9 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
       g: film.basePalette.g,
       b: film.basePalette.b,
     };
-    internalTimeRef.current = 0;
+    // Start the procedural clock at the resume point instead of resetting it
+    // to zero whenever the poster plate changes.
+    internalTimeRef.current = resumeAtRef.current;
   }, [film]);
 
   // Synchronize HTML5 <video> element when playing a local file
@@ -249,7 +262,7 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
         ctx.scale(breath, breath);
         ctx.translate(-w / 2, -h / 2);
 
-        if (stateRef.current.hdrEnabled) {
+        if (stateRef.current.cinemaLookEnabled) {
           ctx.filter = 'contrast(1.06) saturate(1.08) brightness(1.02)';
         } else {
           ctx.filter = 'contrast(0.96) saturate(0.90) brightness(0.96)';
@@ -449,14 +462,30 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
             className="h-full w-full object-cover will-change-transform"
             style={{
               ...staticFramingStyle,
-              filter: hdrEnabled
+              filter: cinemaLookEnabled
                 ? 'contrast(1.06) saturate(1.08)'
                 : 'contrast(0.96) saturate(0.92)',
             }}
             onLoadedMetadata={(e) => {
-              const dur = e.currentTarget.duration;
+              const el = e.currentTarget;
+              const dur = el.duration;
               if (Number.isFinite(dur) && dur > 0) {
                 onDurationResolved(dur);
+              }
+              // Resume exactly once per source, after the engine reports real
+              // duration — before this, the element is still at zero and a
+              // premature write could erase the saved position.
+              const src = stateRef.current.localVideoUrl;
+              if (src && videoResumeAppliedRef.current !== src) {
+                videoResumeAppliedRef.current = src;
+                const target = resumeAtRef.current;
+                if (
+                  target > 0.5 &&
+                  Number.isFinite(dur) &&
+                  target < dur - 0.5
+                ) {
+                  el.currentTime = target;
+                }
               }
             }}
             onEnded={onPlaybackEnded}
