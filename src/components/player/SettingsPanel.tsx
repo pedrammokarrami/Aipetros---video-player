@@ -272,9 +272,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           </button>
         </div>
 
-        <div className="drawer-scroll flex-1 space-y-4 overflow-y-auto px-4 py-4">
-          {page === 'root' ? (
-            <>
+        <div className="drawer-scroll flex-1 overflow-y-auto px-4 py-4">
+          {/* All pages stay mounted (hidden) so returning from a subpage
+              preserves the previous scroll position. */}
+          <div hidden={page !== 'root'} className="space-y-4">
               <Row label="Playback Speed" value={`${playbackSpeed}×`} onClick={onOpenSpeedMenu} />
               <Row label="Video" value={aspectLabel(aspectMode)} onClick={() => onPage('video')} />
               <Row label="Audio" value={currentAudioLabel} onClick={() => onPage('audio')} />
@@ -288,11 +289,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 Cinema effects live in the Video page. Transcript, chapters and
                 film information are in the ⋯ menu.
               </p>
-            </>
-          ) : null}
+          </div>
 
-          {page === 'video' ? (
-            <>
+          <div hidden={page !== 'video'} className="space-y-4">
               <Section title="Aspect">
                 <Row
                   label="Fit"
@@ -347,11 +346,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   onToggle={onToggleLowSpec}
                 />
               </Section>
-            </>
-          ) : null}
+          </div>
 
-          {page === 'audio' ? (
-            <>
+          <div hidden={page !== 'audio'} className="space-y-4">
               <SliderRow
                 label="Volume"
                 display={`${Math.round((isMuted ? 0 : volume) * 100)}%`}
@@ -399,11 +396,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   engine.
                 </p>
               ) : null}
-            </>
-          ) : null}
+          </div>
 
-          {page === 'subtitles' ? (
-            <>
+          <div hidden={page !== 'subtitles'} className="space-y-4">
               <Section title="Subtitle Track">
                 <Row
                   label="Off"
@@ -548,10 +543,9 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   }}
                 />
               </Section>
-            </>
-          ) : null}
+          </div>
 
-          {page === 'repeat' ? (
+          <div hidden={page !== 'repeat'}>
             <Section title="Repeat Mode">
               {(['off', 'one', 'all'] as const).map((mode) => (
                 <Row
@@ -562,7 +556,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 />
               ))}
             </Section>
-          ) : null}
+          </div>
         </div>
       </div>
     </div>

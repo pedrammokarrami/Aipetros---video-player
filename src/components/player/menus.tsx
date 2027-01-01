@@ -415,14 +415,14 @@ export const TranscriptPanel: React.FC<TranscriptPanelProps> = ({
     : cues;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center md:items-stretch md:justify-end">
+    <div className="glass-sheet-viewport" data-dock="right">
       <button
         type="button"
         aria-label="Close transcript"
         onClick={onClose}
         className="glass-scrim absolute inset-0 cursor-default"
       />
-      <div className="glass-frosted glass-enter relative z-10 flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:m-4 md:max-h-none md:w-[400px] md:rounded-[22px]">
+      <div className="glass-frosted glass-enter relative z-10 flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:max-h-none md:w-[400px] md:rounded-[22px] landscape:max-h-[92dvh] landscape:m-3 landscape:w-[400px] landscape:rounded-[22px]">
         <div className="flex items-center justify-between border-b border-white/10 px-5 pb-3 pt-4">
           <div>
             <h2 className="text-sm font-semibold text-[#F5F4F0]">Transcript</h2>
@@ -465,7 +465,8 @@ export const TranscriptPanel: React.FC<TranscriptPanelProps> = ({
               return (
                 <div
                   key={cue.id}
-                  className={`glass-row ${isCurrent ? 'glass-row-active' : ''} block p-3`}
+                  dir="auto"
+                  className={`glass-row cv-auto ${isCurrent ? 'glass-row-active' : ''} block p-3`}
                 >
                   <div className="mb-1.5 flex items-center justify-between gap-2">
                     <button
@@ -529,14 +530,14 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
     return null;
   }
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center md:items-stretch md:justify-end">
+    <div className="glass-sheet-viewport" data-dock="right">
       <button
         type="button"
         aria-label="Close chapters"
         onClick={onClose}
         className="glass-scrim absolute inset-0 cursor-default"
       />
-      <div className="glass-frosted glass-enter relative z-10 flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:m-4 md:max-h-none md:w-[380px] md:rounded-[22px]">
+      <div className="glass-frosted glass-enter relative z-10 flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:max-h-none md:w-[380px] md:rounded-[22px] landscape:max-h-[92dvh] landscape:m-3 landscape:w-[380px] landscape:rounded-[22px]">
         <div className="flex items-center justify-between border-b border-white/10 px-5 pb-3 pt-4">
           <h2 className="text-sm font-semibold text-[#F5F4F0]">Chapters</h2>
           <button
@@ -598,9 +599,10 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                 return (
                   <button
                     key={cue.id}
+                    dir="auto"
                     type="button"
                     onClick={() => onSeek(cue.startSec)}
-                    className={`glass-row glass-focus flex w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left text-xs ${
+                    className={`glass-row glass-focus cv-auto flex w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left text-xs ${
                       active ? 'glass-row-active' : ''
                     }`}
                   >
@@ -648,14 +650,14 @@ export const FilmInfoPanel: React.FC<FilmInfoPanelProps> = ({
     return null;
   }
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center md:items-stretch md:justify-end">
+    <div className="glass-sheet-viewport" data-dock="right">
       <button
         type="button"
         aria-label="Close film information"
         onClick={onClose}
         className="glass-scrim absolute inset-0 cursor-default"
       />
-      <div className="glass-frosted glass-enter relative z-10 flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:m-4 md:max-h-none md:w-[380px] md:rounded-[22px]">
+      <div className="glass-frosted glass-enter relative z-10 flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:max-h-none md:w-[380px] md:rounded-[22px] landscape:max-h-[92dvh] landscape:m-3 landscape:w-[380px] landscape:rounded-[22px]">
         <div className="flex items-center justify-between border-b border-white/10 px-5 pb-3 pt-4">
           <p className="text-xs font-medium text-[#E2C17D]">
             شناسنامه · Film Identity Card
@@ -774,14 +776,14 @@ export const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
     return null;
   }
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center md:items-stretch md:justify-end">
+    <div className="glass-sheet-viewport" data-dock="right">
       <button
         type="button"
         aria-label="Close playlist"
         onClick={onClose}
         className="glass-scrim absolute inset-0 cursor-default"
       />
-      <div className="glass-frosted glass-enter relative z-10 flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:m-4 md:max-h-none md:w-[380px] md:rounded-[22px]">
+      <div className="glass-frosted glass-enter relative z-10 flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:max-h-none md:w-[380px] md:rounded-[22px] landscape:max-h-[92dvh] landscape:m-3 landscape:w-[380px] landscape:rounded-[22px]">
         <div className="flex items-center justify-between border-b border-white/10 px-5 pb-3 pt-4">
           <div>
             <h2 className="text-sm font-semibold text-[#F5F4F0]">Playlist</h2>

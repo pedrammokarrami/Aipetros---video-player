@@ -178,6 +178,78 @@
   box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.9);
 }
 
+/* Focused glass menus: bottom sheet in portrait, side panel in landscape */
+.glass-menu-layer {
+  position: fixed;
+  inset: auto 0 0 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 1rem;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 116px);
+  z-index: 40;
+}
+
+.glass-menu-layer[data-align='left'] {
+  justify-content: flex-start;
+  padding-left: 1rem;
+}
+
+.glass-menu-layer[data-align='right'] {
+  justify-content: flex-end;
+  padding-right: 1rem;
+}
+
+@media (orientation: landscape) {
+  .glass-menu-layer {
+    inset: 0 12px 0 auto;
+    bottom: auto;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0;
+  }
+
+  .glass-menu-panel {
+    max-height: 88dvh;
+    width: 320px;
+  }
+}
+
+/* Big content sheets (transcript, chapters, playlist, film info):
+   bottom sheet on portrait phones, right-docked panel on wide screens. */
+.glass-sheet-viewport {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.glass-sheet-viewport[data-dock='right'] {
+  align-items: stretch;
+  justify-content: flex-end;
+}
+
+@media (min-width: 768px) {
+  .glass-sheet-viewport {
+    align-items: stretch;
+    justify-content: flex-end;
+  }
+}
+
+@media (orientation: landscape) and (max-width: 767px) {
+  .glass-sheet-viewport {
+    align-items: stretch;
+    justify-content: flex-end;
+  }
+}
+
+/* Render only what is visible in long lists (transcript, chapters) */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+
 /* ==========================================================================
    INTERACTIVE GLASS CLASSES
    ========================================================================== */

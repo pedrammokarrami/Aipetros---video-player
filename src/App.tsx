@@ -91,6 +91,13 @@ export default function App() {
   const subInputRef = useRef<HTMLInputElement | null>(null);
   const trackControlsRef = useRef<TrackControls | null>(null);
   const unlockGraceRef = useRef(0);
+  // Deterministic touch decisions: the visibility state is captured when the
+  // finger goes down, so the wake from that same touch can never flip the
+  // decision made on release.
+  const controlsVisibleRef = useRef(controlsVisible);
+  controlsVisibleRef.current = controlsVisible;
+  const touchStartedVisibleRef = useRef(false);
+  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
 
   // The film PETROS -ART handed over when its Play button was pressed, if any.
   const [handoff] = useState(() => readHandoff());
@@ -226,6 +233,9 @@ export default function App() {
   const [mediaError, setMediaError] = useState<{ title: string; detail: string } | null>(null);
   const [videoInfo, setVideoInfo] = useState<{ width: number; height: number } | null>(null);
   const engine: CapabilityReport = useMemo(() => probeCapabilities(), []);
+  // Start-speed instrumentation: buffered range and first-frame latency.
+  const [bufferedEndSec, setBufferedEndSec] = useState(0);
+  const [lastFirstFrameMs, setLastFirstFrameMs] = useState<number | null>(null);
 
   // AI (petros-ai-api): config, translated tracks, translation progress.
   const [aiConfig, setAiConfig] = useState<AiConfig>(() => {
@@ -408,6 +418,9 @@ export default function App() {
       return;
     }
     const total = source.length;
+    // Session guard: if the media changes while translating, discard the
+    // result instead of attaching another film's subtitles.
+    const sessionKey = `${localVideoUrl ?? ''}|${activeFilmId}`;
     setAiBusy({ done: 0, total });
     try {
       const translations = await translateCues(
@@ -416,6 +429,10 @@ export default function App() {
         'Persian (فارسی)',
         (done, t) => setAiBusy({ done, total: t }),
       );
+      if (`${localVideoUrl ?? ''}|${activeFilmId}` !== sessionKey) {
+        showFeedback('Translation discarded — media changed');
+        return;
+      }
       const handoffCues: HandoffCue[] = source.map((cue, index) => ({
         start: cue.startSec,
         end: cue.endSec,
@@ -441,7 +458,7 @@ export default function App() {
     } finally {
       setAiBusy(null);
     }
-  }, [aiBusy, parsedCues, aiConfig, showFeedback]);
+  }, [aiBusy, parsedCues, aiConfig, showFeedback, localVideoUrl, activeFilmId]);
 
   // AI: explain a tapped dialogue word, cached per word.
   const askAiAboutWord = useCallback(
@@ -494,19 +511,29 @@ export default function App() {
     };
   }, [wakeControls]);
 
-  // Auto-hide after three quiet seconds, only while playing with no menu open
+  // Auto-hide after three quiet seconds — never while paused, a panel is
+  // open, a slider is being dragged, an input is focused, or a 2× hold is on.
   useEffect(() => {
     if (!controlsVisible) {
       return;
     }
-    if (!isPlaying || activeMenu !== 'none' || activeLayer !== 'none') {
+    if (!isPlaying || isScrubbing || activeMenu !== 'none' || activeLayer !== 'none') {
       return;
     }
     const timer = window.setTimeout(() => {
+      // Re-checked at fire time: typing focus and the temporary 2× hold
+      // both keep the controls on screen.
+      const tag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') {
+        return;
+      }
+      if (longPressFiredRef.current) {
+        return;
+      }
       setControlsVisible(false);
     }, 3000);
     return () => window.clearTimeout(timer);
-  }, [controlsVisible, isPlaying, activeMenu, activeLayer, activityTick]);
+  }, [controlsVisible, isPlaying, isScrubbing, activeMenu, activeLayer, activityTick]);
 
   // Layer switching helpers (word inspector & quiz remain interrupt layers)
   const dismissActiveLayer = useCallback(() => {
@@ -1012,7 +1039,11 @@ export default function App() {
   // --- Stage gestures -------------------------------------------------------
 
   const handleStagePointerDown = useCallback(
-    (_zone: StageZone) => {
+    (zone: StageZone, event: React.PointerEvent<HTMLButtonElement>) => {
+      // Capture the decision inputs at touch start: visibility now, and where
+      // the finger landed (so movement can cancel a tap).
+      touchStartedVisibleRef.current = controlsVisibleRef.current;
+      pointerDownPosRef.current = { x: event.clientX, y: event.clientY };
       longPressFiredRef.current = false;
       if (longPressTimerRef.current !== null) {
         window.clearTimeout(longPressTimerRef.current);
@@ -1030,24 +1061,44 @@ export default function App() {
     [isPlaying, playbackSpeed, showFeedback],
   );
 
+  const restoreTempSpeed = useCallback(() => {
+    if (longPressFiredRef.current) {
+      longPressFiredRef.current = false;
+      setPlaybackSpeed(prevSpeedRef.current || 1);
+      showFeedback('Speed restored');
+      return true;
+    }
+    return false;
+  }, [showFeedback]);
+
   const handleStagePointerCancel = useCallback(() => {
     if (longPressTimerRef.current !== null) {
       window.clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
-    longPressFiredRef.current = false;
-  }, []);
+    // Cancelled or interrupted touches restore the temporary 2× speed.
+    restoreTempSpeed();
+    pointerDownPosRef.current = null;
+  }, [restoreTempSpeed]);
 
   const handleStagePointerUp = useCallback(
-    (zone: StageZone) => {
+    (zone: StageZone, event: React.PointerEvent<HTMLButtonElement>) => {
       if (longPressTimerRef.current !== null) {
         window.clearTimeout(longPressTimerRef.current);
         longPressTimerRef.current = null;
       }
-      if (longPressFiredRef.current) {
-        longPressFiredRef.current = false;
-        setPlaybackSpeed(prevSpeedRef.current || 1);
-        showFeedback('Speed restored');
+      if (restoreTempSpeed()) {
+        pointerDownPosRef.current = null;
+        return;
+      }
+
+      // Finger movement cancels a tap — it was a swipe, not a command.
+      const down = pointerDownPosRef.current;
+      pointerDownPosRef.current = null;
+      if (
+        down &&
+        Math.hypot(event.clientX - down.x, event.clientY - down.y) > 12
+      ) {
         return;
       }
 
@@ -1067,18 +1118,24 @@ export default function App() {
       }
 
       lastTapRef.current = { zone, t: now };
-      // Single tap toggles the controls; the film keeps playing.
-      if (controlsVisible) {
+      // Single tap: decided by the visibility state at touch start, so the
+      // wake caused by this very touch cannot flip the outcome.
+      if (touchStartedVisibleRef.current) {
         setControlsVisible(false);
       } else {
         wakeControls();
       }
     },
-    [handleStepSeek, togglePlay, controlsVisible, wakeControls, showFeedback],
+    [handleStepSeek, togglePlay, wakeControls, restoreTempSpeed],
   );
 
   const sidePanelOpen = false;
   const uiHidden = !controlsVisible || screenLocked;
+  // In fullscreen with controls awake, subtitles must clear the control bar.
+  const effectiveSubtitleOffset =
+    isFullscreen && controlsVisible
+      ? Math.max(subtitleOffsetPx, 140)
+      : subtitleOffsetPx;
 
   return (
     <main
@@ -1135,6 +1192,16 @@ export default function App() {
         }}
         trackControlsRef={trackControlsRef}
         onVideoInfoResolved={(info) => setVideoInfo(info)}
+        onBufferedReport={(endSec) => setBufferedEndSec(endSec)}
+        onFirstFrame={(ms) => {
+          setLastFirstFrameMs(ms);
+          showFeedback(`First frame · ${Math.round(ms)} ms`);
+        }}
+        onAutoplayBlocked={() => {
+          setIsPlaying(false);
+          wakeControls();
+          showFeedback('Tap ▶ to start playback');
+        }}
         onMediaError={(diagnosis) => {
           setMediaError(diagnosis);
           setIsPlaying(false);
@@ -1190,6 +1257,7 @@ export default function App() {
         <BottomControlBar
           currentTimeSec={currentTimeSec}
           durationSec={durationSec}
+          bufferedEndSec={bufferedEndSec}
           volume={volume}
           isMuted={isMuted}
           playbackSpeed={playbackSpeed}
@@ -1219,8 +1287,8 @@ export default function App() {
                     : 'Double tap to seek forward'
               }
               className="h-full cursor-pointer focus:outline-none"
-              onPointerDown={() => handleStagePointerDown(zone)}
-              onPointerUp={() => handleStagePointerUp(zone)}
+              onPointerDown={(e) => handleStagePointerDown(zone, e)}
+              onPointerUp={(e) => handleStagePointerUp(zone, e)}
               onPointerCancel={handleStagePointerCancel}
               onContextMenu={(e) => e.preventDefault()}
             />
@@ -1250,7 +1318,7 @@ export default function App() {
         selectedTokenId={selectedToken?.token.id ?? null}
         onSelectToken={handleSelectToken}
         scale={subtitleScale}
-        bottomOffsetPx={subtitleOffsetPx}
+        bottomOffsetPx={effectiveSubtitleOffset}
         backgroundOpacity={subtitleBgOpacity}
       />
 

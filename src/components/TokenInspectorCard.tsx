@@ -120,7 +120,7 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
         <div className="space-y-3 text-sm leading-relaxed">
           <div>
             <p className="text-xs font-medium text-zinc-400">Meaning</p>
-            <p className="mt-1 text-zinc-200">
+            <p dir="auto" className="mt-1 text-zinc-200">
               {annotation?.meaning ??
                 (aiState.status === 'done' && aiState.meaning
                   ? aiState.meaning

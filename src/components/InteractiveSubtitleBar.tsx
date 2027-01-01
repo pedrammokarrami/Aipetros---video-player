@@ -42,6 +42,7 @@ export const InteractiveSubtitleBar: React.FC<InteractiveSubtitleBarProps> = ({
         aria-label="Interactive subtitles"
       >
         <p
+          dir="auto"
           className="subtitle-shadow text-[17px] font-medium leading-relaxed tracking-[0.005em] text-[#F5F4F0] md:text-[21px]"
           style={{
             zoom: scale,

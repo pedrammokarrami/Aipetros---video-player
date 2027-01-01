@@ -43,6 +43,12 @@ interface CinemaCanvasLayerProps {
   onVideoInfoResolved?: (info: { width: number; height: number }) => void;
   /** The media engine reported an error for the active local file. */
   onMediaError?: (diagnosis: { title: string; detail: string }) => void;
+  /** Autoplay was refused — the user must tap play. */
+  onAutoplayBlocked?: () => void;
+  /** Time from source selection to the first rendered frame, in ms. */
+  onFirstFrame?: (elapsedMs: number) => void;
+  /** Buffered range end of the active video, reported ~2×/s. */
+  onBufferedReport?: (bufferedEndSec: number) => void;
   seekCommandRef: React.MutableRefObject<((targetSec: number) => void) | null>;
   /** Engine capabilities exposed to the app layer (audio tracks, PiP, snapshot). */
   trackControlsRef: React.MutableRefObject<TrackControls | null>;
@@ -101,6 +107,9 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
   onAudioTracksResolved,
   onVideoInfoResolved,
   onMediaError,
+  onAutoplayBlocked,
+  onFirstFrame,
+  onBufferedReport,
   seekCommandRef,
   trackControlsRef,
 }) => {
@@ -141,18 +150,29 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
   // Real audio tracks reported by the media element (Safari exposes these).
   const audioInfoRef = useRef<RealAudioResolution>({ supported: false, tracks: [] });
   const audioTrackListRef = useRef<AudioTrackListLike | null>(null);
+  // First-frame timing: when the active source was set, and which source has
+  // already reported its first playing frame.
+  const sourceSetAtRef = useRef(0);
+  const firstFrameSourceRef = useRef<string | null>(null);
+  const lastBufferedReportRef = useRef(0);
 
   const callbacksRef = useRef({
     onTimeUpdate,
     onDurationResolved,
     onAmbientColorChange,
     onPlaybackEnded,
+    onAutoplayBlocked,
+    onFirstFrame,
+    onBufferedReport,
   });
   callbacksRef.current = {
     onTimeUpdate,
     onDurationResolved,
     onAmbientColorChange,
     onPlaybackEnded,
+    onAutoplayBlocked,
+    onFirstFrame,
+    onBufferedReport,
   };
 
   // Engine capabilities for the app layer, refreshed every render so closures
@@ -284,12 +304,19 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
     }
     if (isPlaying) {
       void video.play().catch(() => {
-        // Autoplay policy handled gracefully
+        // Autoplay was refused — surface it instead of silently pausing.
+        onAutoplayBlocked?.();
       });
     } else {
       video.pause();
     }
-  }, [localVideoUrl, isPlaying]);
+  }, [localVideoUrl, isPlaying, onAutoplayBlocked]);
+
+  // Record when a new source is set, for first-frame timing.
+  useEffect(() => {
+    sourceSetAtRef.current = performance.now();
+    firstFrameSourceRef.current = null;
+  }, [localVideoUrl]);
 
   // Single long-lived RAF loop mounted once; never tears down on UI state changes
   useEffect(() => {
@@ -482,10 +509,20 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
           lastHudEmitTime = now;
           callbacksRef.current.onTimeUpdate(videoRef.current.currentTime);
         }
+        // Buffered range for the timeline's buffer indicator (~2×/s).
+        if (now - lastBufferedReportRef.current >= 500) {
+          lastBufferedReportRef.current = now;
+          const buffered = videoRef.current.buffered;
+          if (buffered.length > 0) {
+            callbacksRef.current.onBufferedReport?.(buffered.end(buffered.length - 1));
+          }
+        }
       }
 
-      // Throttled ambient edge sampler (~5 Hz)
+      // Throttled ambient edge sampler (~5 Hz) — only while actually playing,
+      // so paused and background states cost nothing.
       if (
+        s.isPlaying &&
         s.ambientGlowEnabled &&
         s.resilience.shouldSampleAmbient &&
         now - lastSampleTime >= 200
@@ -627,6 +664,14 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
               }
             }}
             onEnded={onPlaybackEnded}
+            onPlaying={(e) => {
+              // First rendered frame for this source → report the latency.
+              const src = stateRef.current.localVideoUrl;
+              if (src && firstFrameSourceRef.current !== src) {
+                firstFrameSourceRef.current = src;
+                onFirstFrame?.(Math.max(0, performance.now() - sourceSetAtRef.current));
+              }
+            }}
             onError={(e) => {
               const code = e.currentTarget.error?.code ?? null;
               onMediaError?.(describeVideoError(code));

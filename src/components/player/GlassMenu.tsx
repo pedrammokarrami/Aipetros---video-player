@@ -2,8 +2,9 @@ import React from 'react';
 import { Check, ChevronRight, X } from 'lucide-react';
 
 /**
- * Small focused glass popover, anchored above the bottom control bar.
- * Max height 45% of the viewport so it never swallows the film.
+ * Small focused glass popover. Bottom sheet in portrait phones, side panel in
+ * landscape (via .glass-menu-layer). Max height 45% of the viewport in
+ * portrait so it never swallows the film.
  */
 
 export type MenuAlign = 'left' | 'center' | 'right';
@@ -15,12 +16,6 @@ interface GlassMenuProps {
   align?: MenuAlign;
   children: React.ReactNode;
 }
-
-const alignClass: Record<MenuAlign, string> = {
-  left: 'justify-start pl-4',
-  center: 'justify-center px-4',
-  right: 'justify-end pr-4',
-};
 
 export const GlassMenu: React.FC<GlassMenuProps> = ({
   open,
@@ -42,13 +37,13 @@ export const GlassMenu: React.FC<GlassMenuProps> = ({
         className="fixed inset-0 z-30 cursor-default"
       />
       <div
-        className={`fixed inset-x-0 bottom-0 z-40 flex ${alignClass[align]}`}
-        style={{ bottom: 'calc(max(12px, env(safe-area-inset-bottom)) + 108px)' }}
+        className="glass-menu-layer"
+        data-align={align}
       >
         <div
           role="menu"
           aria-label={title}
-          className="glass-floating glass-enter flex max-h-[45dvh] w-full max-w-[300px] flex-col overflow-hidden rounded-[20px]"
+          className="glass-menu-panel glass-floating glass-enter flex max-h-[45dvh] w-full max-w-[300px] flex-col overflow-hidden rounded-[20px]"
         >
           {title ? (
             <div className="flex items-center justify-between border-b border-white/10 px-4 pb-2 pt-3">

@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { Captions, Maximize, Minimize, Settings, Volume2, VolumeX } from 'lucide-react';
 import { formatSmpteTimecode } from '../../utils/framingMath';
 
 interface BottomControlBarProps {
   currentTimeSec: number;
   durationSec: number;
+  /** Buffered range end of the active media, when known. */
+  bufferedEndSec: number;
   volume: number;
   isMuted: boolean;
   playbackSpeed: number;
@@ -19,12 +21,14 @@ interface BottomControlBarProps {
 }
 
 /**
- * The standard player control bar: elapsed time, scrubber, remaining time on
- * the first row; volume, CC, speed, settings and fullscreen on the second.
+ * The standard player control bar: elapsed time, scrubber (with buffered
+ * range and a drag-preview destination time), remaining time; volume, CC,
+ * speed, settings and fullscreen. Every target is at least 44px.
  */
 export const BottomControlBar: React.FC<BottomControlBarProps> = ({
   currentTimeSec,
   durationSec,
+  bufferedEndSec,
   volume,
   isMuted,
   playbackSpeed,
@@ -37,9 +41,27 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
   onSettings,
   onToggleFullscreen,
 }) => {
-  const progressPercent =
-    durationSec > 0 ? Math.min(100, (currentTimeSec / durationSec) * 100) : 0;
-  const remaining = Math.max(0, durationSec - currentTimeSec);
+  // While dragging we preview locally and commit one final seek on release,
+  // so the video never stutters through intermediate positions.
+  const [scrubPreview, setScrubPreview] = useState<number | null>(null);
+  const committedOnReleaseRef = useRef(false);
+
+  const displayTime = scrubPreview ?? currentTimeSec;
+  const playedPercent =
+    durationSec > 0 ? Math.min(100, (displayTime / durationSec) * 100) : 0;
+  const bufferedPercent =
+    durationSec > 0
+      ? Math.min(100, (Math.max(bufferedEndSec, displayTime) / durationSec) * 100)
+      : 0;
+  const remaining = Math.max(0, durationSec - displayTime);
+
+  const commitSeek = () => {
+    if (committedOnReleaseRef.current && scrubPreview !== null) {
+      onSeek(scrubPreview);
+    }
+    committedOnReleaseRef.current = false;
+    setScrubPreview(null);
+  };
 
   return (
     <div
@@ -48,45 +70,67 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
       data-testid="bottom-control-bar"
     >
       <div className="glass-smoked glass-enter w-full max-w-3xl rounded-[20px] px-4 pb-2.5 pt-3">
-        {/* Row 1 — elapsed · scrubber · remaining */}
-        <div className="flex items-center gap-3">
+        {/* Row 1 — elapsed · scrubber (buffered + drag preview) · remaining */}
+        <div className="relative flex items-center gap-3">
           <span
             className="font-timecode shrink-0 text-[11px] tabular-nums text-zinc-300"
             data-testid="timecode-display"
           >
             {formatSmpteTimecode(currentTimeSec)}
           </span>
-          <input
-            type="range"
-            min={0}
-            max={durationSec || 1}
-            step={0.1}
-            value={currentTimeSec}
-            aria-label="Seek"
-            onChange={(e) => onSeek(Number(e.target.value))}
-            className="cinema-slider min-w-0 flex-1"
-            style={{
-              background: `linear-gradient(to right, #D4AF6A 0%, #E8CD8C ${progressPercent}%, rgba(255,255,255,0.22) ${progressPercent}%, rgba(255,255,255,0.22) 100%)`,
-            }}
-          />
+          <div className="relative min-w-0 flex-1">
+            {scrubPreview !== null ? (
+              <span
+                className="font-timecode pointer-events-none absolute bottom-[26px] z-10 -translate-x-1/2 rounded-lg border border-white/15 bg-black/80 px-2 py-1 text-[11px] text-[#E8CD8C]"
+                style={{
+                  left: `${Math.min(94, Math.max(6, (scrubPreview / (durationSec || 1)) * 100))}%`,
+                }}
+              >
+                {formatSmpteTimecode(scrubPreview)}
+              </span>
+            ) : null}
+            <input
+              type="range"
+              min={0}
+              max={durationSec || 1}
+              step={0.1}
+              value={displayTime}
+              aria-label="Seek"
+              onChange={(e) => {
+                // Preview only — the final seek happens on release.
+                committedOnReleaseRef.current = true;
+                setScrubPreview(Number(e.target.value));
+              }}
+              onPointerUp={commitSeek}
+              onPointerCancel={commitSeek}
+              onBlur={() => {
+                committedOnReleaseRef.current = false;
+                setScrubPreview(null);
+              }}
+              className="cinema-slider min-h-[44px] w-full"
+              style={{
+                background: `linear-gradient(to right, #D4AF6A 0%, #E8CD8C ${playedPercent}%, rgba(255,255,255,0.34) ${playedPercent}%, rgba(255,255,255,0.34) ${bufferedPercent}%, rgba(255,255,255,0.18) ${bufferedPercent}%, rgba(255,255,255,0.18) 100%)`,
+              }}
+            />
+          </div>
           <span className="font-timecode shrink-0 text-[11px] tabular-nums text-zinc-400">
             −{formatSmpteTimecode(remaining)}
           </span>
         </div>
 
-        {/* Row 2 — volume · CC ······ speed · settings · fullscreen */}
-        <div className="mt-2 flex items-center justify-between">
+        {/* Row 2 — volume · CC ······ speed · settings · fullscreen (44px targets) */}
+        <div className="mt-1 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={onVolumeMenu}
               aria-label="Volume"
-              className="glass-icon-btn glass-focus h-9 w-9 rounded-full"
+              className="glass-icon-btn glass-focus h-11 w-11 rounded-full"
             >
               {isMuted || volume === 0 ? (
-                <VolumeX className="h-4 w-4" aria-hidden="true" />
+                <VolumeX className="h-[18px] w-[18px]" aria-hidden="true" />
               ) : (
-                <Volume2 className="h-4 w-4" aria-hidden="true" />
+                <Volume2 className="h-[18px] w-[18px]" aria-hidden="true" />
               )}
             </button>
             <button
@@ -94,11 +138,11 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
               onClick={onSubtitlesMenu}
               aria-label="Subtitles"
               aria-pressed={subtitlesOn}
-              className={`glass-icon-btn glass-focus h-9 w-9 rounded-full ${
+              className={`glass-icon-btn glass-focus h-11 w-11 rounded-full ${
                 subtitlesOn ? 'text-[#E2C17D]!' : ''
               }`}
             >
-              <Captions className="h-4 w-4" aria-hidden="true" />
+              <Captions className="h-[18px] w-[18px]" aria-hidden="true" />
             </button>
           </div>
 
@@ -107,7 +151,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
               type="button"
               onClick={onSpeedMenu}
               aria-label={`Playback speed ${playbackSpeed}x`}
-              className={`glass-icon-btn glass-focus font-timecode h-9 min-w-[44px] rounded-full px-2 text-[11px] font-semibold ${
+              className={`glass-icon-btn glass-focus font-timecode h-11 min-w-[52px] rounded-full px-2 text-xs font-semibold ${
                 playbackSpeed !== 1 ? 'text-[#E2C17D]!' : ''
               }`}
             >
@@ -117,20 +161,20 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
               type="button"
               onClick={onSettings}
               aria-label="Settings"
-              className="glass-icon-btn glass-focus h-9 w-9 rounded-full"
+              className="glass-icon-btn glass-focus h-11 w-11 rounded-full"
             >
-              <Settings className="h-4 w-4" aria-hidden="true" />
+              <Settings className="h-[18px] w-[18px]" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={onToggleFullscreen}
               aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-              className="glass-icon-btn glass-focus h-9 w-9 rounded-full"
+              className="glass-icon-btn glass-focus h-11 w-11 rounded-full"
             >
               {isFullscreen ? (
-                <Minimize className="h-4 w-4" aria-hidden="true" />
+                <Minimize className="h-[18px] w-[18px]" aria-hidden="true" />
               ) : (
-                <Maximize className="h-4 w-4" aria-hidden="true" />
+                <Maximize className="h-[18px] w-[18px]" aria-hidden="true" />
               )}
             </button>
           </div>
