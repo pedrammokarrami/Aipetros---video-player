@@ -1,5 +1,5 @@
-import React from 'react';
-import { Clock, Play, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Clock, Play, Sparkles, X } from 'lucide-react';
 import type { AmbientColor, SelectedTokenState } from '../types/player';
 import { formatSmpteTimecode } from '../utils/framingMath';
 import {
@@ -16,7 +16,18 @@ interface TokenInspectorCardProps {
   onJumpToCue: (startSec: number) => void;
   onResume: () => void;
   onClose: () => void;
+  /** AI explanation via petros-ai-api, for words without curated notes. */
+  onAskAi?: (
+    word: string,
+    context: string,
+  ) => Promise<{ translation: string; meaning: string }>;
 }
+
+type AiWordState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'done'; translation: string; meaning: string }
+  | { status: 'error' };
 
 /** Floating glass word-insight popover. */
 export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
@@ -26,20 +37,44 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
   onJumpToCue,
   onResume,
   onClose,
+  onAskAi,
 }) => {
+  const [aiState, setAiState] = useState<AiWordState>({ status: 'idle' });
+
+  const token = selected?.token;
+  useEffect(() => {
+    setAiState({ status: 'idle' });
+  }, [token?.id]);
+
   if (!selected) {
     return null;
   }
 
-  const { token, cue } = selected;
-  const annotation = token.annotation;
+  const { token: activeToken, cue } = selected;
+  const annotation = activeToken.annotation;
+
+  const askAi = () => {
+    if (!onAskAi) {
+      return;
+    }
+    setAiState({ status: 'loading' });
+    onAskAi(activeToken.word, cue.text)
+      .then((result) =>
+        setAiState({
+          status: 'done',
+          translation: result.translation,
+          meaning: result.meaning,
+        }),
+      )
+      .catch(() => setAiState({ status: 'error' }));
+  };
 
   return (
     <div
       className="fixed inset-0 z-30 flex items-end justify-center p-4 pb-28 md:items-center md:justify-end md:p-6 md:pb-6"
       role="dialog"
       aria-modal="true"
-      aria-label={`Word insight for ${token.word}`}
+      aria-label={`Word insight for ${activeToken.word}`}
       data-testid="token-inspector"
     >
       <GlassScrim label="Close word insight" onClick={onClose} />
@@ -54,7 +89,7 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
           <div>
             <div className="flex items-baseline gap-2.5">
               <h2 className="font-editorial text-2xl font-semibold tracking-tight text-[#F5F4F0]">
-                {annotation?.term ?? token.word}
+                {annotation?.term ?? activeToken.word}
               </h2>
               {annotation?.pronunciation ? (
                 <span className="font-timecode text-xs text-zinc-400">
@@ -66,6 +101,11 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
             annotation.translation !== annotation.term ? (
               <p className="mt-0.5 text-sm font-medium text-[#E2C17D]">
                 {annotation.translation}
+              </p>
+            ) : null}
+            {!annotation && aiState.status === 'done' && aiState.translation ? (
+              <p className="mt-0.5 text-sm font-medium text-[#E2C17D]">
+                {aiState.translation}
               </p>
             ) : null}
           </div>
@@ -82,8 +122,30 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
             <p className="text-xs font-medium text-zinc-400">Meaning</p>
             <p className="mt-1 text-zinc-200">
               {annotation?.meaning ??
-                `Dialogue token from cue #${cue.index}.`}
+                (aiState.status === 'done' && aiState.meaning
+                  ? aiState.meaning
+                  : `Dialogue token from cue #${cue.index}.`)}
             </p>
+            {!annotation && onAskAi ? (
+              <div className="mt-2">
+                {aiState.status === 'loading' ? (
+                  <p className="text-[11px] text-zinc-400">Asking AI…</p>
+                ) : aiState.status === 'error' ? (
+                  <p className="text-[11px] text-rose-300">
+                    AI unavailable — check AI settings in Subtitle Settings.
+                  </p>
+                ) : aiState.status !== 'done' ? (
+                  <button
+                    type="button"
+                    onClick={askAi}
+                    className="glass-pill glass-focus px-3 text-[11px] font-medium"
+                  >
+                    <Sparkles className="mr-1 inline h-3 w-3 text-[#E2C17D]" aria-hidden="true" />
+                    Ask AI
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           <div>

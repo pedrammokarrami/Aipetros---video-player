@@ -44,9 +44,11 @@ interface SubtitlesMenuProps {
   customActive: boolean;
   subtitlesEnabled: boolean;
   activeSubtitleTrackId: string;
+  aiBusy: { done: number; total: number } | null;
   onSelectTrack: (trackId: string) => void;
   onDisable: () => void;
   onAddFile: () => void;
+  onAiTranslate: () => void;
   onOpenSettings: () => void;
   onClose: () => void;
 }
@@ -56,9 +58,11 @@ export const SubtitlesMenu: React.FC<SubtitlesMenuProps> = ({
   customActive,
   subtitlesEnabled,
   activeSubtitleTrackId,
+  aiBusy,
   onSelectTrack,
   onDisable,
   onAddFile,
+  onAiTranslate,
   onOpenSettings,
   onClose,
 }) => (
@@ -89,7 +93,17 @@ export const SubtitlesMenu: React.FC<SubtitlesMenuProps> = ({
         No embedded subtitle tracks were detected in this media.
       </GlassMenuNote>
     ) : null}
-    <GlassMenuSection label="Files">
+    <GlassMenuSection label="AI · petros-ai-api">
+      <GlassMenuItem
+        label={
+          aiBusy
+            ? `AI Translating · ${aiBusy.done}/${aiBusy.total}`
+            : 'AI Translate · فارسی'
+        }
+        disabled={Boolean(aiBusy) || tracks.length === 0}
+        chevron={!aiBusy}
+        onClick={onAiTranslate}
+      />
       <GlassMenuItem
         label="Add Subtitle File"
         icon={<Upload className="h-3.5 w-3.5" aria-hidden="true" />}

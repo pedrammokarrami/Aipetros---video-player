@@ -15,7 +15,9 @@ import type {
   SelectedTokenState,
   SubtitleCue,
   SubtitleToken,
+  SubtitleTrackOption,
 } from './types/player';
+import type { HandoffCue } from './utils/handoff';
 import { findActiveCue, parseSubtitles } from './utils/subtitleParser';
 import {
   formatSmpteTimecode,
@@ -33,6 +35,13 @@ import { TokenInspectorCard } from './components/TokenInspectorCard';
 import { MicroFeedbackBadge } from './components/MicroFeedbackBadge';
 import { cuesToSrt, leavePlayer, readHandoff, savePosition } from './utils/handoff';
 import { probeCapabilities, type CapabilityReport } from './utils/mediaCapabilities';
+import {
+  DEFAULT_AI_CONFIG,
+  AI_STORAGE_KEY,
+  explainWord,
+  translateCues,
+  type AiConfig,
+} from './utils/aiClient';
 import { TopBar } from './components/player/TopBar';
 import { CenterTransport } from './components/player/CenterTransport';
 import { BottomControlBar } from './components/player/BottomControlBar';
@@ -209,6 +218,21 @@ export default function App() {
   const [videoInfo, setVideoInfo] = useState<{ width: number; height: number } | null>(null);
   const engine: CapabilityReport = useMemo(() => probeCapabilities(), []);
 
+  // AI (petros-ai-api): config, translated tracks, translation progress.
+  const [aiConfig, setAiConfig] = useState<AiConfig>(() => {
+    try {
+      const raw = localStorage.getItem(AI_STORAGE_KEY);
+      if (raw) {
+        return { ...DEFAULT_AI_CONFIG, ...(JSON.parse(raw) as Partial<AiConfig>) };
+      }
+    } catch {
+      /* settings unreadable */
+    }
+    return DEFAULT_AI_CONFIG;
+  });
+  const [aiSubtitleTracks, setAiSubtitleTracks] = useState<SubtitleTrackOption[]>([]);
+  const [aiBusy, setAiBusy] = useState<{ done: number; total: number } | null>(null);
+
   // Controls auto-hide: every control fades after 3 quiet seconds of playback;
   // any pointer or key input wakes them again.
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -321,19 +345,92 @@ export default function App() {
     });
   }, [prefersReducedMotion, lowSpecOverride]);
 
+  // Persist the AI configuration locally (the user's own gateway settings).
+  useEffect(() => {
+    try {
+      localStorage.setItem(AI_STORAGE_KEY, JSON.stringify(aiConfig));
+    } catch {
+      /* settings not writable */
+    }
+  }, [aiConfig]);
+
+  // The stage film: presentationFilm plus any AI-generated subtitle tracks.
+  const stageFilm = useMemo<CinemaFilm>(
+    () =>
+      aiSubtitleTracks.length
+        ? {
+            ...presentationFilm,
+            subtitleTracks: [...presentationFilm.subtitleTracks, ...aiSubtitleTracks],
+          }
+        : presentationFilm,
+    [presentationFilm, aiSubtitleTracks],
+  );
+
   // Parse active SRT/VTT subtitle cues cleanly
   const parsedCues = useMemo(() => {
     if (customSubtitleRaw) {
-      return parseSubtitles(customSubtitleRaw, presentationFilm.annotations);
+      return parseSubtitles(customSubtitleRaw, stageFilm.annotations);
     }
     const track =
-      presentationFilm.subtitleTracks.find((t) => t.id === activeSubtitleTrackId) ??
-      presentationFilm.subtitleTracks[0];
+      stageFilm.subtitleTracks.find((t) => t.id === activeSubtitleTrackId) ??
+      stageFilm.subtitleTracks[0];
     if (!track) {
       return [];
     }
-    return parseSubtitles(track.rawContent, presentationFilm.annotations);
-  }, [presentationFilm, activeSubtitleTrackId, customSubtitleRaw]);
+    return parseSubtitles(track.rawContent, stageFilm.annotations);
+  }, [stageFilm, activeSubtitleTrackId, customSubtitleRaw]);
+
+  // AI: translate the active subtitle track to Persian via petros-ai-api.
+  const handleAiTranslate = useCallback(async () => {
+    if (aiBusy) {
+      return;
+    }
+    const source = parsedCues;
+    if (!source.length) {
+      showFeedback('No subtitles to translate');
+      return;
+    }
+    const total = source.length;
+    setAiBusy({ done: 0, total });
+    try {
+      const translations = await translateCues(
+        aiConfig,
+        source.map((cue, index) => ({ index, text: cue.text })),
+        'Persian (فارسی)',
+        (done, t) => setAiBusy({ done, total: t }),
+      );
+      const handoffCues: HandoffCue[] = source.map((cue, index) => ({
+        start: cue.startSec,
+        end: cue.endSec,
+        text: translations.get(index) ?? cue.text,
+      }));
+      const track: SubtitleTrackOption = {
+        id: `ai-fa-${Date.now()}`,
+        label: 'فارسی (AI)',
+        language: 'FA',
+        format: 'SRT',
+        rawContent: cuesToSrt(handoffCues),
+      };
+      setAiSubtitleTracks((prev) => [
+        ...prev.filter((t) => t.label !== track.label),
+        track,
+      ]);
+      setActiveSubtitleTrackId(track.id);
+      setCustomSubtitleRaw(null);
+      setSubtitlesEnabled(true);
+      showFeedback('AI Persian subtitles ready');
+    } catch (error) {
+      showFeedback(error instanceof Error ? error.message : 'AI translation failed');
+    } finally {
+      setAiBusy(null);
+    }
+  }, [aiBusy, parsedCues, aiConfig, showFeedback]);
+
+  // AI: explain a tapped dialogue word, cached per word.
+  const askAiAboutWord = useCallback(
+    (word: string, context: string) => explainWord(aiConfig, word, context),
+    [aiConfig],
+  );
 
   // The delay shifts cue timing: +0.5s shows each cue half a second later.
   const activeCue = useMemo(
@@ -966,7 +1063,7 @@ export default function App() {
     >
       {/* Layer 0: Full-Bleed Cinema Canvas */}
       <CinemaCanvasLayer
-        film={presentationFilm}
+        film={stageFilm}
         localVideoUrl={localVideoUrl}
         embedUrl={embedUrl}
         isPlaying={isPlaying}
@@ -1151,10 +1248,12 @@ export default function App() {
 
       {activeMenu === 'subtitles' ? (
         <SubtitlesMenu
-          tracks={presentationFilm.subtitleTracks}
+          tracks={stageFilm.subtitleTracks}
           customActive={Boolean(customSubtitleRaw)}
           subtitlesEnabled={subtitlesEnabled}
           activeSubtitleTrackId={activeSubtitleTrackId}
+          aiBusy={aiBusy}
+          onAiTranslate={() => void handleAiTranslate()}
           onSelectTrack={(trackId) => {
             if (trackId === 'custom') {
               setSubtitlesEnabled(true);
@@ -1287,7 +1386,7 @@ export default function App() {
         isDemoReel={isDemoReel}
         realAudioTracks={realAudio}
         activeRealAudioId={activeRealAudioId}
-        subtitleTracks={presentationFilm.subtitleTracks}
+        subtitleTracks={stageFilm.subtitleTracks}
         customActive={Boolean(customSubtitleRaw)}
         activeSubtitleTrackId={activeSubtitleTrackId}
         subtitlesEnabled={subtitlesEnabled}
@@ -1379,6 +1478,8 @@ export default function App() {
           showFeedback('Subtitles Off');
         }}
         onAddSubtitleFile={() => subInputRef.current?.click()}
+        aiConfig={aiConfig}
+        onAiConfigChange={setAiConfig}
         onSubtitleScale={setSubtitleScale}
         onSubtitleOffset={setSubtitleOffsetPx}
         onSubtitleBg={setSubtitleBgOpacity}
@@ -1431,7 +1532,7 @@ export default function App() {
 
       <FilmInfoPanel
         open={activeMenu === 'info'}
-        film={presentationFilm}
+        film={stageFilm}
         engine={engine}
         videoInfo={videoInfo}
         onClose={closeMenu}
@@ -1442,6 +1543,7 @@ export default function App() {
         selected={activeLayer === 'token-inspector' ? selectedToken : null}
         ambientColor={ambientColor}
         useBlur={resilience.shouldUseBlur}
+        onAskAi={askAiAboutWord}
         onJumpToCue={(sec) => {
           handleSeek(sec);
           setSelectedToken(null);

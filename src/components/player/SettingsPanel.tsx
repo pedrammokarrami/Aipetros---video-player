@@ -6,6 +6,7 @@ import type {
   SubtitleTrackOption,
 } from '../../types/player';
 import type { RealAudioResolution } from '../CinemaCanvasLayer';
+import type { AiConfig } from '../../utils/aiClient';
 import {
   GlassSlider,
   GlassToggle,
@@ -73,6 +74,8 @@ interface SettingsPanelProps {
   onSelectSubtitleTrack: (trackId: string) => void;
   onDisableSubtitles: () => void;
   onAddSubtitleFile: () => void;
+  aiConfig: AiConfig;
+  onAiConfigChange: (config: AiConfig) => void;
   onSubtitleScale: (value: number) => void;
   onSubtitleOffset: (value: number) => void;
   onSubtitleBg: (value: number) => void;
@@ -211,6 +214,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onSelectSubtitleTrack,
   onDisableSubtitles,
   onAddSubtitleFile,
+  aiConfig,
+  onAiConfigChange,
   onSubtitleScale,
   onSubtitleOffset,
   onSubtitleBg,
@@ -426,6 +431,58 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   </p>
                 ) : null}
                 <Row label="Add Subtitle File" onClick={onAddSubtitleFile} />
+              </Section>
+
+              <Section title="AI · petros-ai-api">
+                <div className="glass-row block space-y-2 px-3.5 py-2.5">
+                  <label htmlFor="ai-base-url" className="sr-only">
+                    AI base URL
+                  </label>
+                  <input
+                    id="ai-base-url"
+                    type="url"
+                    value={aiConfig.baseUrl}
+                    onChange={(e) =>
+                      onAiConfigChange({ ...aiConfig, baseUrl: e.target.value })
+                    }
+                    placeholder="https://your-server/v1"
+                    aria-label="AI base URL"
+                    className="w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-2 text-xs text-[#F5F4F0] placeholder:text-zinc-500 focus:border-[#D4AF6A] focus:outline-none"
+                  />
+                  <label htmlFor="ai-api-key" className="sr-only">
+                    AI API key (optional)
+                  </label>
+                  <input
+                    id="ai-api-key"
+                    type="password"
+                    value={aiConfig.apiKey}
+                    onChange={(e) =>
+                      onAiConfigChange({ ...aiConfig, apiKey: e.target.value })
+                    }
+                    placeholder="API key (optional — keyless by default)"
+                    aria-label="AI API key, optional"
+                    className="w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-2 text-xs text-[#F5F4F0] placeholder:text-zinc-500 focus:border-[#D4AF6A] focus:outline-none"
+                  />
+                  <label htmlFor="ai-model" className="sr-only">
+                    AI model
+                  </label>
+                  <input
+                    id="ai-model"
+                    type="text"
+                    value={aiConfig.model}
+                    onChange={(e) =>
+                      onAiConfigChange({ ...aiConfig, model: e.target.value })
+                    }
+                    placeholder="petros-auto"
+                    aria-label="AI model"
+                    className="w-full rounded-lg border border-white/10 bg-black/40 px-2.5 py-2 text-xs text-[#F5F4F0] placeholder:text-zinc-500 focus:border-[#D4AF6A] focus:outline-none"
+                  />
+                </div>
+                <p className="px-1 text-[11px] leading-snug text-zinc-500">
+                  Point this at your own petros-ai-api deployment. AI Translate
+                  adds a Persian track to the current subtitles; word
+                  explanations are cached locally.
+                </p>
               </Section>
 
               <Section title="Appearance">
