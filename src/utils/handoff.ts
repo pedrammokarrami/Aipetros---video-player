@@ -3,6 +3,7 @@
 // opens ./video/, and the same values can arrive as URL parameters.
 
 export const HANDOFF_KEY = 'petros-art.playback.v1';
+export const LAST_VIDEO_KEY = 'petros-art.lastVideo.v1';
 
 export interface HandoffCue {
   start: number;
@@ -117,6 +118,17 @@ export function savePosition(src: string, seconds: number, durationSec?: number)
     }
     parsed.at = Date.now();
     localStorage.setItem(HANDOFF_KEY, JSON.stringify(parsed));
+    // The Open Cinema card on the canvas reads its own copy of the last film too.
+    const kept = localStorage.getItem(LAST_VIDEO_KEY);
+    if (kept) {
+      const other = JSON.parse(kept) as Handoff;
+      if (other && other.src === parsed.src) {
+        other.startAt = parsed.startAt;
+        if (parsed.durationSec) other.durationSec = parsed.durationSec;
+        other.at = parsed.at;
+        localStorage.setItem(LAST_VIDEO_KEY, JSON.stringify(other));
+      }
+    }
   } catch {
     /* the position is not stored on a private page */
   }
