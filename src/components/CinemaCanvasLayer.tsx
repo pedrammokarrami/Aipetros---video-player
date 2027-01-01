@@ -131,6 +131,10 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
     localVideoUrl,
   };
 
+  // Real audio tracks reported by the media element (Safari exposes these).
+  const audioInfoRef = useRef<RealAudioResolution>({ supported: false, tracks: [] });
+  const audioTrackListRef = useRef<AudioTrackListLike | null>(null);
+
   const callbacksRef = useRef({
     onTimeUpdate,
     onDurationResolved,
@@ -217,9 +221,6 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
   // Marks which source has already had its resume seek applied, so a new
   // local file starts from zero while a resumed one starts where it stopped.
   const videoResumeAppliedRef = useRef<string | null>(null);
-  // Real audio tracks reported by the media element (Safari exposes these).
-  const audioInfoRef = useRef<RealAudioResolution>({ supported: false, tracks: [] });
-  const audioTrackListRef = useRef<AudioTrackListLike | null>(null);
   const ambientColorRef = useRef<AmbientColor>({
     r: film.basePalette.r,
     g: film.basePalette.g,
