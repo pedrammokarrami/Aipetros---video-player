@@ -5,6 +5,7 @@ import type {
   FramingPreset,
   SubtitleTrackOption,
 } from '../../types/player';
+import type { RealAudioResolution } from '../CinemaCanvasLayer';
 import {
   GlassSlider,
   GlassToggle,
@@ -45,6 +46,8 @@ interface SettingsPanelProps {
   audioTracks: AudioTrackOption[];
   activeAudioTrackId: string;
   isDemoReel: boolean;
+  realAudioTracks: RealAudioResolution | null;
+  activeRealAudioId: number | null;
   subtitleTracks: SubtitleTrackOption[];
   customActive: boolean;
   activeSubtitleTrackId: string;
@@ -66,6 +69,7 @@ interface SettingsPanelProps {
   onVolumeChange: (volume: number) => void;
   onToggleMute: () => void;
   onSelectAudioTrack: (trackId: string) => void;
+  onSelectRealAudioTrack: (id: number) => void;
   onSelectSubtitleTrack: (trackId: string) => void;
   onDisableSubtitles: () => void;
   onAddSubtitleFile: () => void;
@@ -181,6 +185,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   audioTracks,
   activeAudioTrackId,
   isDemoReel,
+  realAudioTracks,
+  activeRealAudioId,
   subtitleTracks,
   customActive,
   activeSubtitleTrackId,
@@ -201,6 +207,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onVolumeChange,
   onToggleMute,
   onSelectAudioTrack,
+  onSelectRealAudioTrack,
   onSelectSubtitleTrack,
   onDisableSubtitles,
   onAddSubtitleFile,
@@ -350,23 +357,43 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 onChange={onVolumeChange}
               />
               <ToggleRow label="Mute" checked={isMuted} onToggle={onToggleMute} />
-              <Section title="Audio Track">
-                {audioTracks.map((track) => (
-                  <Row
-                    key={track.id}
-                    label={track.label}
-                    value={track.channels}
-                    onClick={() => onSelectAudioTrack(track.id)}
-                  />
-                ))}
-                {isDemoReel ? (
-                  <p className="px-1 text-[11px] leading-snug text-zinc-500">
-                    Demo reels are silent — the track list is illustrative
-                    metadata. Real stream switching arrives with the native
-                    engine.
-                  </p>
-                ) : null}
-              </Section>
+              {realAudioTracks?.supported && realAudioTracks.tracks.length > 0 ? (
+                <Section title="Audio Track · Real Streams">
+                  {realAudioTracks.tracks.map((track) => (
+                    <Row
+                      key={track.id}
+                      label={track.label}
+                      value={activeRealAudioId === track.id ? '✓' : undefined}
+                      onClick={() => onSelectRealAudioTrack(track.id)}
+                    />
+                  ))}
+                </Section>
+              ) : (
+                <Section title="Audio Track">
+                  {audioTracks.map((track) => (
+                    <Row
+                      key={track.id}
+                      label={track.label}
+                      value={track.channels}
+                      onClick={() => onSelectAudioTrack(track.id)}
+                    />
+                  ))}
+                  {!isDemoReel ? (
+                    <p className="px-1 text-[11px] leading-snug text-zinc-500">
+                      This browser does not expose audio track switching for
+                      this file — real stream switching arrives with the
+                      native engine.
+                    </p>
+                  ) : null}
+                </Section>
+              )}
+              {isDemoReel ? (
+                <p className="px-1 text-[11px] leading-snug text-zinc-500">
+                  Demo reels are silent — the track list is illustrative
+                  metadata. Real stream switching arrives with the native
+                  engine.
+                </p>
+              ) : null}
             </>
           ) : null}
 

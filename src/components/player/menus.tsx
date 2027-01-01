@@ -23,9 +23,19 @@ export type MenuId =
   | 'audio'
   | 'settings'
   | 'more'
+  | 'playlist'
   | 'transcript'
   | 'chapters'
   | 'info';
+
+/** One entry in the playback queue: a demo reel or a user's local file. */
+export interface QueueItem {
+  key: string;
+  kind: 'demo' | 'local';
+  name: string;
+  demoId?: string;
+  localUrl?: string;
+}
 
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
 
@@ -198,7 +208,12 @@ interface MoreMenuProps {
   loopA: number | null;
   loopB: number | null;
   currentTimeSec: number;
+  sleepMinutes: number | null;
+  sleepRemainingLabel: string | null;
+  screenLocked: boolean;
+  pipAvailable: boolean;
   onSelectFilm: (filmId: string) => void;
+  onOpenPlaylist: () => void;
   onOpenChapters: () => void;
   onOpenTranscript: () => void;
   onOpenInfo: () => void;
@@ -206,6 +221,10 @@ interface MoreMenuProps {
   onSetLoopA: () => void;
   onSetLoopB: () => void;
   onClearLoop: () => void;
+  onSetSleep: (minutes: number | null) => void;
+  onSnapshot: () => void;
+  onToggleScreenLock: () => void;
+  onEnterPip: () => void;
   onLoadVideo: () => void;
   onLoadSubtitle: () => void;
   onClose: () => void;
@@ -220,7 +239,12 @@ export const MoreMenu: React.FC<MoreMenuProps> = ({
   loopA,
   loopB,
   currentTimeSec,
+  sleepMinutes,
+  sleepRemainingLabel,
+  screenLocked,
+  pipAvailable,
   onSelectFilm,
+  onOpenPlaylist,
   onOpenChapters,
   onOpenTranscript,
   onOpenInfo,
@@ -228,6 +252,10 @@ export const MoreMenu: React.FC<MoreMenuProps> = ({
   onSetLoopA,
   onSetLoopB,
   onClearLoop,
+  onSetSleep,
+  onSnapshot,
+  onToggleScreenLock,
+  onEnterPip,
   onLoadVideo,
   onLoadSubtitle,
   onClose,
@@ -245,9 +273,22 @@ export const MoreMenu: React.FC<MoreMenuProps> = ({
       chevron
       onClick={onLoadSubtitle}
     />
+    <GlassMenuItem label="Playlist" chevron onClick={onOpenPlaylist} />
     <GlassMenuItem label="Chapters" chevron onClick={onOpenChapters} />
     <GlassMenuItem label="Transcript" chevron onClick={onOpenTranscript} />
     <GlassMenuItem label="Film Information" chevron onClick={onOpenInfo} />
+    {pipAvailable ? (
+      <GlassMenuItem label="Picture in Picture" chevron onClick={onEnterPip} />
+    ) : null}
+    <GlassMenuItem
+      label="Take Snapshot"
+      onClick={onSnapshot}
+    />
+    <GlassMenuItem
+      label="Screen Lock"
+      selected={screenLocked}
+      onClick={onToggleScreenLock}
+    />
 
     <GlassMenuSection label="Repeat">
       {(['off', 'one', 'all'] as const).map((mode) => (
@@ -292,6 +333,21 @@ export const MoreMenu: React.FC<MoreMenuProps> = ({
         ))}
       </GlassMenuSection>
     ) : null}
+
+    <GlassMenuSection label="Sleep Timer">
+      {[null, 5, 15, 30, 60].map((minutes) => (
+        <GlassMenuItem
+          key={minutes === null ? 'off' : minutes}
+          label={minutes === null ? 'Off' : `${minutes} minutes`}
+          value={minutes === null ? sleepRemainingLabel ?? undefined : undefined}
+          selected={sleepMinutes === minutes}
+          onClick={() => onSetSleep(minutes)}
+        />
+      ))}
+      <GlassMenuNote>
+        Playback pauses automatically when the timer ends.
+      </GlassMenuNote>
+    </GlassMenuSection>
   </GlassMenu>
 );
 
@@ -595,6 +651,99 @@ export const FilmInfoPanel: React.FC<FilmInfoPanelProps> = ({ open, film, onClos
             <p>{film.identity.synopsis}</p>
             <p className="text-zinc-400">{film.identity.productionNote}</p>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface PlaylistPanelProps {
+  open: boolean;
+  items: QueueItem[];
+  currentIndex: number;
+  onPlay: (key: string) => void;
+  onRemove: (key: string) => void;
+  onClose: () => void;
+}
+
+/** Playback queue management: tap to play, remove local entries. */
+export const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
+  open,
+  items,
+  currentIndex,
+  onPlay,
+  onRemove,
+  onClose,
+}) => {
+  if (!open) {
+    return null;
+  }
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center md:items-stretch md:justify-end">
+      <button
+        type="button"
+        aria-label="Close playlist"
+        onClick={onClose}
+        className="glass-scrim absolute inset-0 cursor-default"
+      />
+      <div className="glass-frosted glass-enter relative z-10 flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:m-4 md:max-h-none md:w-[380px] md:rounded-[22px]">
+        <div className="flex items-center justify-between border-b border-white/10 px-5 pb-3 pt-4">
+          <div>
+            <h2 className="text-sm font-semibold text-[#F5F4F0]">Playlist</h2>
+            <p className="mt-0.5 text-[11px] text-zinc-400">
+              Playback continues down this queue
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close playlist"
+            className="glass-icon-btn glass-focus h-9 w-9"
+          >
+            <span className="text-base leading-none" aria-hidden="true">
+              ✕
+            </span>
+          </button>
+        </div>
+
+        <div className="drawer-scroll flex-1 space-y-2 overflow-y-auto px-4 py-4">
+          {items.map((item, idx) => {
+            const isCurrent = idx === currentIndex;
+            return (
+              <div
+                key={item.key}
+                className={`glass-row flex items-center gap-2 px-3.5 py-2.5 ${
+                  isCurrent ? 'glass-row-active' : ''
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onPlay(item.key)}
+                  className="min-w-0 flex-1 text-left text-xs"
+                >
+                  <p className="truncate font-medium text-zinc-200">{item.name}</p>
+                  <p className="mt-0.5 text-[11px] text-zinc-400">
+                    {isCurrent ? 'Now playing' : item.kind === 'demo' ? 'Demo reel' : 'Local file'}
+                  </p>
+                </button>
+                {item.kind === 'local' && !isCurrent ? (
+                  <button
+                    type="button"
+                    onClick={() => onRemove(item.key)}
+                    aria-label={`Remove ${item.name} from playlist`}
+                    className="glass-icon-btn glass-focus h-8 w-8 shrink-0 text-sm"
+                  >
+                    ✕
+                  </button>
+                ) : null}
+              </div>
+            );
+          })}
+          {items.every((item) => item.kind === 'demo') ? (
+            <p className="px-1 pt-1 text-[11px] leading-snug text-zinc-500">
+              Load a video from the ⋯ menu to add it to this queue.
+            </p>
+          ) : null}
         </div>
       </div>
     </div>

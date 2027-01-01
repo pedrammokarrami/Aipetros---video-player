@@ -26,7 +26,7 @@ import {
   findTriggeredQuizCue,
   type QuizEvaluation,
 } from './utils/quizEngine';
-import { CinemaCanvasLayer } from './components/CinemaCanvasLayer';
+import { CinemaCanvasLayer, type TrackControls } from './components/CinemaCanvasLayer';
 import { InteractiveSubtitleBar } from './components/InteractiveSubtitleBar';
 import { IdentityQuizOverlay } from './components/IdentityQuizOverlay';
 import { TokenInspectorCard } from './components/TokenInspectorCard';
@@ -37,6 +37,7 @@ import { CenterTransport } from './components/player/CenterTransport';
 import { BottomControlBar } from './components/player/BottomControlBar';
 import {
   MoreMenu,
+  PlaylistPanel,
   SpeedMenu,
   SubtitlesMenu,
   TranscriptPanel,
@@ -44,6 +45,7 @@ import {
   FilmInfoPanel,
   VolumeMenu,
   type MenuId,
+  type QueueItem,
 } from './components/player/menus';
 import { SettingsPanel, type SettingsPage } from './components/player/SettingsPanel';
 
@@ -77,6 +79,8 @@ export default function App() {
   const prevSpeedRef = useRef(1);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const subInputRef = useRef<HTMLInputElement | null>(null);
+  const trackControlsRef = useRef<TrackControls | null>(null);
+  const unlockGraceRef = useRef(0);
 
   // The film PETROS -ART handed over when its Play button was pressed, if any.
   const [handoff] = useState(() => readHandoff());
@@ -182,6 +186,24 @@ export default function App() {
   const [loopA, setLoopA] = useState<number | null>(null);
   const [loopB, setLoopB] = useState<number | null>(null);
 
+  // Library & extras: playback queue, sleep timer, screen lock, real audio tracks
+  const [queue, setQueue] = useState<QueueItem[]>(() =>
+    DEMO_CINEMA_FILMS.map((f) => ({
+      key: `demo:${f.id}`,
+      kind: 'demo' as const,
+      demoId: f.id,
+      name: f.identity.title,
+    })),
+  );
+  const [sleepMinutes, setSleepMinutes] = useState<number | null>(null);
+  const [sleepEndsAt, setSleepEndsAt] = useState<number | null>(null);
+  const [screenLocked, setScreenLocked] = useState(false);
+  const [realAudio, setRealAudio] = useState<{
+    supported: boolean;
+    tracks: Array<{ id: number; label: string }>;
+  } | null>(null);
+  const [activeRealAudioId, setActiveRealAudioId] = useState<number | null>(null);
+
   // Controls auto-hide: every control fades after 3 quiet seconds of playback;
   // any pointer or key input wakes them again.
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -262,6 +284,18 @@ export default function App() {
   );
 
   const closeMenu = useCallback(() => setActiveMenu('none'), []);
+
+  // Picture-in-Picture support varies by browser; detect once.
+  const pipSupported = useMemo(() => {
+    if (typeof HTMLVideoElement === 'undefined') {
+      return false;
+    }
+    const proto = HTMLVideoElement.prototype as HTMLVideoElement & Record<string, unknown>;
+    return (
+      ('pictureInPictureEnabled' in document && document.pictureInPictureEnabled === true) ||
+      'webkitSupportsPresentationMode' in proto
+    );
+  }, []);
 
   // Detect OS reduced-motion preference & hardware concurrency
   useEffect(() => {
@@ -576,6 +610,10 @@ export default function App() {
         return;
       }
 
+      if (screenLocked) {
+        return;
+      }
+
       if (e.key === ' ') {
         e.preventDefault();
         togglePlay();
@@ -605,6 +643,7 @@ export default function App() {
   }, [
     activeMenu,
     activeLayer,
+    screenLocked,
     closeMenu,
     dismissActiveLayer,
     togglePlay,
@@ -620,10 +659,13 @@ export default function App() {
         return;
       }
       if (localVideoUrl) {
-        URL.revokeObjectURL(localVideoUrl);
+        // The blob stays alive in the playlist queue; it is revoked when the
+        // user loads a different file or the app unmounts.
         setLocalVideoUrl(null);
         setLocalVideoName(null);
       }
+      setRealAudio(null);
+      setActiveRealAudioId(null);
       setCustomSubtitleRaw(null);
       setActiveFilmId(next.id);
       setActiveAudioTrackId(next.audioTracks[0]?.id ?? '');
@@ -680,16 +722,16 @@ export default function App() {
     }
   }, [presentationFilm.quizQuestions, activeQuizQuestion]);
 
-  const handleUploadLocalVideo = useCallback(
-    (file: File) => {
-      if (localVideoUrl) {
-        URL.revokeObjectURL(localVideoUrl);
-      }
-      const url = URL.createObjectURL(file);
+  // --- Local media, queue & extras -------------------------------------------
+
+  // Activate a local file that is already a blob URL (queue entries keep
+  // their URL alive even while a demo reel plays).
+  const activateLocalMedia = useCallback(
+    (url: string, name: string) => {
       // A fresh session: nothing from the demo reel or a previous film carries
       // over into the user's own media.
       setLocalVideoUrl(url);
-      setLocalVideoName(file.name);
+      setLocalVideoName(name);
       setCustomSubtitleRaw(null);
       setDurationSec(0);
       previousTimeRef.current = 0;
@@ -703,16 +745,122 @@ export default function App() {
       setActiveAudioTrackId('session-default-audio');
       setActiveSubtitleTrackId('');
       setSubtitlesEnabled(true);
+      setRealAudio(null);
+      setActiveRealAudioId(null);
       setAmbientColor({ r: NEUTRAL_PALETTE.r, g: NEUTRAL_PALETTE.g, b: NEUTRAL_PALETTE.b });
       setActiveMenu('none');
       setIsPlaying(true);
       wakeControls();
       // Duration and play state are confirmed by the engine via metadata
       // events, so nothing is announced as playing before it plays.
-      showFeedback(`Loading ${file.name}`);
+      showFeedback(`Playing ${name}`);
     },
-    [localVideoUrl, showFeedback, wakeControls],
+    [showFeedback, wakeControls],
   );
+
+  const handleUploadLocalVideo = useCallback(
+    (file: File) => {
+      const url = URL.createObjectURL(file);
+      // Retire the previous local blob, if the queue holds a different one.
+      setQueue((prev) => {
+        const oldLocal = prev.find((q) => q.kind === 'local');
+        if (oldLocal?.localUrl && oldLocal.localUrl !== url) {
+          URL.revokeObjectURL(oldLocal.localUrl);
+        }
+        const withoutLocal = prev.filter((q) => q.kind !== 'local');
+        return [
+          ...withoutLocal,
+          { key: 'local', kind: 'local' as const, name: file.name, localUrl: url },
+        ];
+      });
+      activateLocalMedia(url, file.name);
+    },
+    [activateLocalMedia],
+  );
+
+  const playQueueItem = useCallback(
+    (key: string) => {
+      const item = queue.find((q) => q.key === key);
+      if (!item) {
+        return;
+      }
+      if (item.kind === 'demo' && item.demoId) {
+        handleSelectFilm(item.demoId);
+      } else if (item.localUrl) {
+        activateLocalMedia(item.localUrl, item.name);
+      }
+    },
+    [queue, handleSelectFilm, activateLocalMedia],
+  );
+
+  const currentQueueIndex = useMemo(
+    () =>
+      isDemoReel
+        ? queue.findIndex((q) => q.demoId === activeFilmId)
+        : queue.findIndex((q) => q.kind === 'local'),
+    [queue, isDemoReel, activeFilmId],
+  );
+
+  // Sleep timer: pause playback when the countdown ends.
+  useEffect(() => {
+    if (sleepMinutes === null) {
+      setSleepEndsAt(null);
+      return;
+    }
+    const end = Date.now() + sleepMinutes * 60000;
+    setSleepEndsAt(end);
+    const interval = window.setInterval(() => {
+      if (Date.now() >= end) {
+        window.clearInterval(interval);
+        setSleepMinutes(null);
+        setSleepEndsAt(null);
+        setIsPlaying(false);
+        wakeControls();
+        showFeedback('Sleep timer · playback paused');
+      }
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [sleepMinutes, wakeControls, showFeedback]);
+
+  const sleepRemainingLabel = sleepEndsAt
+    ? `${Math.max(1, Math.ceil((sleepEndsAt - Date.now()) / 60000))}m left`
+    : null;
+
+  // Screen lock: first tap hints, second tap within 3s unlocks.
+  const handleLockedTap = useCallback(() => {
+    const now = Date.now();
+    if (now - unlockGraceRef.current < 3000) {
+      unlockGraceRef.current = 0;
+      setScreenLocked(false);
+      wakeControls();
+      showFeedback('Unlocked');
+    } else {
+      unlockGraceRef.current = now;
+      showFeedback('Screen locked · tap again to unlock');
+    }
+  }, [showFeedback, wakeControls]);
+
+  const handleSnapshot = useCallback(() => {
+    const data = trackControlsRef.current?.captureFrame() ?? null;
+    if (!data) {
+      showFeedback('Snapshot unavailable here');
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = data;
+    link.download = `${(localVideoName ?? presentationFilm.identity.title).replace(/[^\w-]+/g, '_')}-${Math.floor(currentTimeSec)}s.png`;
+    link.click();
+    showFeedback('Snapshot saved');
+  }, [localVideoName, presentationFilm.identity.title, currentTimeSec, showFeedback]);
+
+  const handleEnterPip = useCallback(async () => {
+    try {
+      await trackControlsRef.current?.requestPip();
+      showFeedback('Picture in Picture');
+    } catch {
+      showFeedback('Picture in Picture unavailable here');
+    }
+  }, [showFeedback]);
 
   const handleUploadLocalSubtitle = useCallback(
     async (file: File) => {
@@ -795,7 +943,7 @@ export default function App() {
   );
 
   const sidePanelOpen = false;
-  const controlsHidden = !controlsVisible;
+  const uiHidden = !controlsVisible || screenLocked;
 
   return (
     <main
@@ -838,22 +986,45 @@ export default function App() {
           }
         }}
         onAmbientColorChange={setAmbientColor}
-        onPlaybackEnded={() => {
-          if (repeatMode === 'off') {
-            setIsPlaying(false);
-            wakeControls();
-            showFeedback('Playback finished');
+        onAudioTracksResolved={(resolution) => {
+          setRealAudio(resolution);
+          if (resolution.supported && resolution.tracks.length > 0) {
+            setActiveRealAudioId((cur) =>
+              cur !== null && resolution.tracks.some((t) => t.id === cur)
+                ? cur
+                : resolution.tracks[0].id,
+            );
           } else {
+            setActiveRealAudioId(null);
+          }
+        }}
+        trackControlsRef={trackControlsRef}
+        onPlaybackEnded={() => {
+          if (repeatMode === 'one') {
             handleSeek(0);
             setIsPlaying(true);
-            showFeedback(repeatMode === 'one' ? 'Repeating' : 'Replaying');
+            showFeedback('Repeating');
+            return;
           }
+          const next =
+            currentQueueIndex >= 0 ? queue[currentQueueIndex + 1] : undefined;
+          if (next) {
+            playQueueItem(next.key);
+            return;
+          }
+          if (repeatMode === 'all' && queue.length > 0) {
+            playQueueItem(queue[0].key);
+            return;
+          }
+          setIsPlaying(false);
+          wakeControls();
+          showFeedback('Playback finished');
         }}
         seekCommandRef={seekCommandRef}
       />
 
       {/* Floating glass top bar */}
-      {!controlsHidden ? (
+      {!uiHidden ? (
         <TopBar
           title={localVideoName ?? presentationFilm.identity.title}
           onClose={leavePlayer}
@@ -865,7 +1036,7 @@ export default function App() {
       ) : null}
 
       {/* Centered transport controls */}
-      {!embedUrl && controlsVisible ? (
+      {!embedUrl && !uiHidden ? (
         <CenterTransport
           isPlaying={isPlaying}
           onTogglePlay={togglePlay}
@@ -874,7 +1045,7 @@ export default function App() {
       ) : null}
 
       {/* Standard bottom control bar */}
-      {!embedUrl && controlsVisible ? (
+      {!embedUrl && !uiHidden ? (
         <BottomControlBar
           currentTimeSec={currentTimeSec}
           durationSec={durationSec}
@@ -893,7 +1064,7 @@ export default function App() {
       ) : null}
 
       {/* Stage tap zones (single tap reveals/hides controls; double taps seek; long-press 2×) */}
-      {!embedUrl && activeMenu === 'none' && activeLayer === 'none' ? (
+      {!embedUrl && !screenLocked && activeMenu === 'none' && activeLayer === 'none' ? (
         <div className="absolute inset-0 z-10 grid grid-cols-3">
           {(['left', 'center', 'right'] as const).map((zone) => (
             <button
@@ -914,6 +1085,16 @@ export default function App() {
             />
           ))}
         </div>
+      ) : null}
+
+      {/* Screen lock catcher: whole stage, tap twice to unlock */}
+      {screenLocked && activeLayer === 'none' ? (
+        <button
+          type="button"
+          aria-label="Screen locked — tap twice to unlock"
+          onClick={handleLockedTap}
+          className="absolute inset-0 z-10 cursor-pointer"
+        />
       ) : null}
 
       {/* Ultra-Clean Optional Interactive Subtitles */}
@@ -1006,7 +1187,12 @@ export default function App() {
         loopA={loopA}
         loopB={loopB}
         currentTimeSec={currentTimeSec}
+        sleepMinutes={sleepMinutes}
+        sleepRemainingLabel={sleepRemainingLabel}
+        screenLocked={screenLocked}
+        pipAvailable={pipSupported && Boolean(localVideoUrl)}
         onSelectFilm={handleSelectFilm}
+        onOpenPlaylist={() => openMenu('playlist')}
         onOpenChapters={() => openMenu('chapters')}
         onOpenTranscript={() => openMenu('transcript')}
         onOpenInfo={() => openMenu('info')}
@@ -1033,8 +1219,36 @@ export default function App() {
           setLoopB(null);
           showFeedback('A–B loop cleared');
         }}
+        onSetSleep={(minutes) => {
+          setSleepMinutes(minutes);
+          showFeedback(
+            minutes === null
+              ? 'Sleep timer off'
+              : `Sleep timer · ${minutes} min`,
+          );
+        }}
+        onSnapshot={handleSnapshot}
+        onToggleScreenLock={() => {
+          setScreenLocked((prev) => {
+            showFeedback(!prev ? 'Screen locked' : 'Unlocked');
+            return !prev;
+          });
+        }}
+        onEnterPip={() => void handleEnterPip()}
         onLoadVideo={() => videoInputRef.current?.click()}
         onLoadSubtitle={() => subInputRef.current?.click()}
+        onClose={closeMenu}
+      />
+
+      <PlaylistPanel
+        open={activeMenu === 'playlist'}
+        items={queue}
+        currentIndex={currentQueueIndex}
+        onPlay={playQueueItem}
+        onRemove={(key) => {
+          setQueue((prev) => prev.filter((q) => q.key !== key));
+          showFeedback('Removed from playlist');
+        }}
         onClose={closeMenu}
       />
 
@@ -1055,6 +1269,8 @@ export default function App() {
         audioTracks={presentationFilm.audioTracks}
         activeAudioTrackId={activeAudioTrackId}
         isDemoReel={isDemoReel}
+        realAudioTracks={realAudio}
+        activeRealAudioId={activeRealAudioId}
         subtitleTracks={presentationFilm.subtitleTracks}
         customActive={Boolean(customSubtitleRaw)}
         activeSubtitleTrackId={activeSubtitleTrackId}
@@ -1115,6 +1331,14 @@ export default function App() {
         onSelectAudioTrack={(trackId) => {
           setActiveAudioTrackId(trackId);
           const found = presentationFilm.audioTracks.find((t) => t.id === trackId);
+          if (found) {
+            showFeedback(`Audio · ${found.label}`);
+          }
+        }}
+        onSelectRealAudioTrack={(id) => {
+          trackControlsRef.current?.selectAudioTrack(id);
+          setActiveRealAudioId(id);
+          const found = realAudio?.tracks.find((t) => t.id === id);
           if (found) {
             showFeedback(`Audio · ${found.label}`);
           }

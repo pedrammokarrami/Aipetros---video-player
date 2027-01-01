@@ -33,7 +33,39 @@ interface CinemaCanvasLayerProps {
   onDurationResolved: (durationSec: number) => void;
   onAmbientColorChange: (color: AmbientColor) => void;
   onPlaybackEnded: () => void;
+  /** Real audio tracks reported by the media element, where the browser exposes them. */
+  onAudioTracksResolved?: (resolution: {
+    supported: boolean;
+    tracks: Array<{ id: number; label: string }>;
+  }) => void;
   seekCommandRef: React.MutableRefObject<((targetSec: number) => void) | null>;
+  /** Engine capabilities exposed to the app layer (audio tracks, PiP, snapshot). */
+  trackControlsRef: React.MutableRefObject<TrackControls | null>;
+}
+
+interface AudioTrackLike {
+  id?: number;
+  label?: string;
+  language?: string;
+  enabled: boolean;
+}
+
+interface AudioTrackListLike {
+  length: number;
+  [index: number]: AudioTrackLike;
+}
+
+export interface RealAudioResolution {
+  supported: boolean;
+  tracks: Array<{ id: number; label: string }>;
+}
+
+/** Capabilities of the active media surface, set once metadata resolves. */
+export interface TrackControls {
+  audio: RealAudioResolution;
+  selectAudioTrack: (id: number) => void;
+  requestPip: () => Promise<void>;
+  captureFrame: () => string | null;
 }
 
 /**
@@ -61,7 +93,9 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
   onDurationResolved,
   onAmbientColorChange,
   onPlaybackEnded,
+  onAudioTracksResolved,
   seekCommandRef,
+  trackControlsRef,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -110,6 +144,71 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
     onPlaybackEnded,
   };
 
+  // Engine capabilities for the app layer, refreshed every render so closures
+  // stay current without resubscribing effects.
+  const selectAudioTrack = (id: number) => {
+    const list = audioTrackListRef.current;
+    if (!list) {
+      return;
+    }
+    for (let i = 0; i < list.length; i++) {
+      const track = list[i];
+      const trackId = typeof track.id === 'number' ? track.id : i;
+      track.enabled = trackId === id;
+    }
+  };
+
+  const requestPip = async () => {
+    const video = videoRef.current;
+    if (!video) {
+      throw new Error('picture-in-picture needs a direct video');
+    }
+    const webkitVideo = video as HTMLVideoElement & {
+      webkitSupportsPresentationMode?: (mode: string) => boolean;
+      webkitSetPresentationMode?: (mode: string) => void;
+    };
+    if (document.pictureInPictureElement) {
+      await document.exitPictureInPicture();
+      return;
+    }
+    if (typeof video.requestPictureInPicture === 'function') {
+      await video.requestPictureInPicture();
+      return;
+    }
+    if (
+      typeof webkitVideo.webkitSupportsPresentationMode === 'function' &&
+      webkitVideo.webkitSupportsPresentationMode('picture-in-picture') &&
+      typeof webkitVideo.webkitSetPresentationMode === 'function'
+    ) {
+      webkitVideo.webkitSetPresentationMode('picture-in-picture');
+      return;
+    }
+    throw new Error('picture-in-picture is not supported here');
+  };
+
+  const captureFrame = () => {
+    const video = videoRef.current;
+    if (stateRef.current.localVideoUrl && video && video.videoWidth > 0) {
+      const capture = document.createElement('canvas');
+      capture.width = video.videoWidth;
+      capture.height = video.videoHeight;
+      capture.getContext('2d')?.drawImage(video, 0, 0);
+      return capture.toDataURL('image/png');
+    }
+    const canvas = canvasRef.current;
+    if (canvas && canvas.width > 0) {
+      return canvas.toDataURL('image/png');
+    }
+    return null;
+  };
+
+  trackControlsRef.current = {
+    audio: audioInfoRef.current,
+    selectAudioTrack,
+    requestPip,
+    captureFrame,
+  };
+
   const internalTimeRef = useRef(currentTimeSec);
   // Latest resume position, readable inside long-lived effects without
   // re-subscribing them.
@@ -118,6 +217,9 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
   // Marks which source has already had its resume seek applied, so a new
   // local file starts from zero while a resumed one starts where it stopped.
   const videoResumeAppliedRef = useRef<string | null>(null);
+  // Real audio tracks reported by the media element (Safari exposes these).
+  const audioInfoRef = useRef<RealAudioResolution>({ supported: false, tracks: [] });
+  const audioTrackListRef = useRef<AudioTrackListLike | null>(null);
   const ambientColorRef = useRef<AmbientColor>({
     r: film.basePalette.r,
     g: film.basePalette.g,
@@ -477,6 +579,26 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
               if (Number.isFinite(dur) && dur > 0) {
                 onDurationResolved(dur);
               }
+              // Real audio tracks, where the browser exposes the list.
+              const list = (el as HTMLVideoElement & { audioTracks?: AudioTrackListLike })
+                .audioTracks ?? null;
+              if (list && list.length > 0) {
+                const tracks: Array<{ id: number; label: string }> = [];
+                for (let i = 0; i < list.length; i++) {
+                  const track = list[i];
+                  tracks.push({
+                    id: typeof track.id === 'number' ? track.id : i,
+                    label:
+                      track.label || track.language || `Track ${i + 1}`,
+                  });
+                }
+                audioInfoRef.current = { supported: true, tracks };
+                audioTrackListRef.current = list;
+              } else {
+                audioInfoRef.current = { supported: false, tracks: [] };
+                audioTrackListRef.current = null;
+              }
+              onAudioTracksResolved?.(audioInfoRef.current);
               // Resume exactly once per source, after the engine reports real
               // duration — before this, the element is still at zero and a
               // premature write could erase the saved position.
