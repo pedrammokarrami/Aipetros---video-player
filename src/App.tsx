@@ -778,6 +778,7 @@ export default function App() {
     [activateLocalMedia],
   );
 
+  // Queue playback: switch to a demo reel or restore a queued local file.
   const playQueueItem = useCallback(
     (key: string) => {
       const item = queue.find((q) => q.key === key);
