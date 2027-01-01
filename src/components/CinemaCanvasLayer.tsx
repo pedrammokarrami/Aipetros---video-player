@@ -7,6 +7,7 @@ import type {
 } from '../types/player';
 import { computeFramingTransform } from '../utils/framingMath';
 import { blendAmbientColor, sampleEdgeAmbientColor } from '../utils/ambientSampler';
+import { describeVideoError } from '../utils/mediaCapabilities';
 
 interface CinemaCanvasLayerProps {
   film: CinemaFilm;
@@ -38,6 +39,10 @@ interface CinemaCanvasLayerProps {
     supported: boolean;
     tracks: Array<{ id: number; label: string }>;
   }) => void;
+  /** Decoded video dimensions, once metadata resolves. */
+  onVideoInfoResolved?: (info: { width: number; height: number }) => void;
+  /** The media engine reported an error for the active local file. */
+  onMediaError?: (diagnosis: { title: string; detail: string }) => void;
   seekCommandRef: React.MutableRefObject<((targetSec: number) => void) | null>;
   /** Engine capabilities exposed to the app layer (audio tracks, PiP, snapshot). */
   trackControlsRef: React.MutableRefObject<TrackControls | null>;
@@ -94,6 +99,8 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
   onAmbientColorChange,
   onPlaybackEnded,
   onAudioTracksResolved,
+  onVideoInfoResolved,
+  onMediaError,
   seekCommandRef,
   trackControlsRef,
 }) => {
@@ -580,6 +587,9 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
               if (Number.isFinite(dur) && dur > 0) {
                 onDurationResolved(dur);
               }
+              if (el.videoWidth > 0 && el.videoHeight > 0) {
+                onVideoInfoResolved?.({ width: el.videoWidth, height: el.videoHeight });
+              }
               // Real audio tracks, where the browser exposes the list.
               const list = (el as HTMLVideoElement & { audioTracks?: AudioTrackListLike })
                 .audioTracks ?? null;
@@ -617,6 +627,10 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
               }
             }}
             onEnded={onPlaybackEnded}
+            onError={(e) => {
+              const code = e.currentTarget.error?.code ?? null;
+              onMediaError?.(describeVideoError(code));
+            }}
           />
         ) : (
           <canvas

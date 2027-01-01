@@ -590,11 +590,28 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
 interface FilmInfoPanelProps {
   open: boolean;
   film: CinemaFilm;
+  /** Live engine capability report from this browser. */
+  engine: {
+    rows: Array<{ label: string; direct: string; mse: string }>;
+    mseAvailable: boolean;
+    webCodecsAvailable: boolean;
+  };
+  /** Decoded dimensions of the active local file, when known. */
+  videoInfo: { width: number; height: number } | null;
   onClose: () => void;
 }
 
-/** شناسنامه film identity card. */
-export const FilmInfoPanel: React.FC<FilmInfoPanelProps> = ({ open, film, onClose }) => {
+const supportGlyph = (value: string) =>
+  value === 'yes' ? '✓' : value === 'maybe' ? '~' : value === 'no' ? '✗' : '—';
+
+/** شناسنامه film identity card + honest playback-engine capabilities. */
+export const FilmInfoPanel: React.FC<FilmInfoPanelProps> = ({
+  open,
+  film,
+  engine,
+  videoInfo,
+  onClose,
+}) => {
   if (!open) {
     return null;
   }
@@ -650,6 +667,52 @@ export const FilmInfoPanel: React.FC<FilmInfoPanelProps> = ({ open, film, onClos
           <div className="space-y-2 text-xs leading-relaxed text-zinc-300">
             <p>{film.identity.synopsis}</p>
             <p className="text-zinc-400">{film.identity.productionNote}</p>
+          </div>
+
+          <div className="space-y-2 border-t border-white/10 pt-4">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
+              Playback Engine · this browser
+            </p>
+            <div className="space-y-2 text-xs">
+              <div className="flex justify-between gap-4">
+                <span className="text-zinc-400">Source resolution</span>
+                <span className="font-timecode text-[#F5F4F0]">
+                  {film.id === 'active-session'
+                    ? videoInfo
+                      ? `${videoInfo.width} × ${videoInfo.height}`
+                      : '—'
+                    : film.identity.resolutionBadge}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-zinc-400">Engine</span>
+                <span className="font-timecode text-[#F5F4F0]">
+                  {film.id === 'active-session'
+                    ? `HTML5 media${engine.mseAvailable ? ' · MSE' : ''}${engine.webCodecsAvailable ? ' · WebCodecs' : ''}`
+                    : 'Procedural demo renderer'}
+                </span>
+              </div>
+            </div>
+            <div className="mt-1 space-y-1">
+              {engine.rows.map((row) => (
+                <div
+                  key={row.label}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-white/8 bg-white/[0.03] px-3 py-1.5 text-[11px]"
+                >
+                  <span className="truncate text-zinc-300">{row.label}</span>
+                  <span className="font-timecode shrink-0 text-zinc-400">
+                    {supportGlyph(row.direct)}
+                    <span className="mx-1 text-zinc-600">/</span>
+                    MSE {supportGlyph(row.mse)}
+                  </span>
+                </div>
+              ))}
+              <p className="px-1 pt-1 text-[11px] leading-snug text-zinc-500">
+                ✓ plays directly · ~ maybe · ✗ not decodable · MSE column shows
+                what streaming-fed playback could use. MKV/AC-3/DTS-class files
+                need the native engine (see the architecture blueprint).
+              </p>
+            </div>
           </div>
         </div>
       </div>

@@ -32,6 +32,7 @@ import { IdentityQuizOverlay } from './components/IdentityQuizOverlay';
 import { TokenInspectorCard } from './components/TokenInspectorCard';
 import { MicroFeedbackBadge } from './components/MicroFeedbackBadge';
 import { cuesToSrt, leavePlayer, readHandoff, savePosition } from './utils/handoff';
+import { probeCapabilities, type CapabilityReport } from './utils/mediaCapabilities';
 import { TopBar } from './components/player/TopBar';
 import { CenterTransport } from './components/player/CenterTransport';
 import { BottomControlBar } from './components/player/BottomControlBar';
@@ -203,6 +204,10 @@ export default function App() {
     tracks: Array<{ id: number; label: string }>;
   } | null>(null);
   const [activeRealAudioId, setActiveRealAudioId] = useState<number | null>(null);
+  // Engine diagnostics for the active media.
+  const [mediaError, setMediaError] = useState<{ title: string; detail: string } | null>(null);
+  const [videoInfo, setVideoInfo] = useState<{ width: number; height: number } | null>(null);
+  const engine: CapabilityReport = useMemo(() => probeCapabilities(), []);
 
   // Controls auto-hide: every control fades after 3 quiet seconds of playback;
   // any pointer or key input wakes them again.
@@ -666,6 +671,8 @@ export default function App() {
       }
       setRealAudio(null);
       setActiveRealAudioId(null);
+      setMediaError(null);
+      setVideoInfo(null);
       setCustomSubtitleRaw(null);
       setActiveFilmId(next.id);
       setActiveAudioTrackId(next.audioTracks[0]?.id ?? '');
@@ -747,6 +754,8 @@ export default function App() {
       setSubtitlesEnabled(true);
       setRealAudio(null);
       setActiveRealAudioId(null);
+      setMediaError(null);
+      setVideoInfo(null);
       setAmbientColor({ r: NEUTRAL_PALETTE.r, g: NEUTRAL_PALETTE.g, b: NEUTRAL_PALETTE.b });
       setActiveMenu('none');
       setIsPlaying(true);
@@ -1000,6 +1009,12 @@ export default function App() {
           }
         }}
         trackControlsRef={trackControlsRef}
+        onVideoInfoResolved={(info) => setVideoInfo(info)}
+        onMediaError={(diagnosis) => {
+          setMediaError(diagnosis);
+          setIsPlaying(false);
+          wakeControls();
+        }}
         onPlaybackEnded={() => {
           if (repeatMode === 'one') {
             handleSeek(0);
@@ -1417,6 +1432,8 @@ export default function App() {
       <FilmInfoPanel
         open={activeMenu === 'info'}
         film={presentationFilm}
+        engine={engine}
+        videoInfo={videoInfo}
         onClose={closeMenu}
       />
 
@@ -1447,6 +1464,36 @@ export default function App() {
         onNextQuestion={handleNextQuizQuestion}
         onResume={dismissActiveLayer}
       />
+
+      {/* Honest playback-engine error dialog */}
+      {mediaError ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="glass-floating glass-enter w-full max-w-sm rounded-[22px] p-5">
+            <h3 className="font-editorial text-xl font-semibold text-[#F5F4F0]">
+              {mediaError.title}
+            </h3>
+            <p className="mt-2 text-xs leading-relaxed text-zinc-300">
+              {mediaError.detail}
+            </p>
+            <div className="mt-5 flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => openMenu('info')}
+                className="glass-btn-secondary glass-focus min-h-[42px] flex-1 text-xs"
+              >
+                Playback Engine
+              </button>
+              <button
+                type="button"
+                onClick={() => setMediaError(null)}
+                className="glass-btn-primary glass-focus min-h-[42px] flex-1 text-xs"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {/* Subtle Non-Stealing Micro-Feedback Confirmation */}
       <MicroFeedbackBadge
