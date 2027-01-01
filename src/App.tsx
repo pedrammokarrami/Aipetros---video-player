@@ -93,9 +93,8 @@ export default function App() {
   const unlockGraceRef = useRef(0);
   // Deterministic touch decisions: the visibility state is captured when the
   // finger goes down, so the wake from that same touch can never flip the
-  // decision made on release.
-  const controlsVisibleRef = useRef(controlsVisible);
-  controlsVisibleRef.current = controlsVisible;
+  // decision made on release. (The ref mirror is synced after the state is
+  // declared, below.)
   const touchStartedVisibleRef = useRef(false);
   const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
 
@@ -236,6 +235,8 @@ export default function App() {
   // Start-speed instrumentation: buffered range and first-frame latency.
   const [bufferedEndSec, setBufferedEndSec] = useState(0);
   const [lastFirstFrameMs, setLastFirstFrameMs] = useState<number | null>(null);
+  // True while the user is dragging the timeline — controls must stay awake.
+  const [scrubbing, setScrubbing] = useState(false);
 
   // AI (petros-ai-api): config, translated tracks, translation progress.
   const [aiConfig, setAiConfig] = useState<AiConfig>(() => {
@@ -256,6 +257,9 @@ export default function App() {
   // any pointer or key input wakes them again.
   const [controlsVisible, setControlsVisible] = useState(true);
   const [activityTick, setActivityTick] = useState(0);
+  // Mirror for deterministic touch decisions (safe: state is declared above).
+  const controlsVisibleRef = useRef(controlsVisible);
+  controlsVisibleRef.current = controlsVisible;
 
   // Smart player capabilities
   const [framingPreset, setFramingPreset] = useState<FramingPreset>('off');
@@ -517,7 +521,7 @@ export default function App() {
     if (!controlsVisible) {
       return;
     }
-    if (!isPlaying || isScrubbing || activeMenu !== 'none' || activeLayer !== 'none') {
+    if (!isPlaying || scrubbing || activeMenu !== 'none' || activeLayer !== 'none') {
       return;
     }
     const timer = window.setTimeout(() => {
@@ -533,7 +537,7 @@ export default function App() {
       setControlsVisible(false);
     }, 3000);
     return () => window.clearTimeout(timer);
-  }, [controlsVisible, isPlaying, isScrubbing, activeMenu, activeLayer, activityTick]);
+  }, [controlsVisible, isPlaying, scrubbing, activeMenu, activeLayer, activityTick]);
 
   // Layer switching helpers (word inspector & quiz remain interrupt layers)
   const dismissActiveLayer = useCallback(() => {
@@ -1131,11 +1135,9 @@ export default function App() {
 
   const sidePanelOpen = false;
   const uiHidden = !controlsVisible || screenLocked;
-  // In fullscreen with controls awake, subtitles must clear the control bar.
+  // Whenever the control bar is on screen, subtitles must clear it.
   const effectiveSubtitleOffset =
-    isFullscreen && controlsVisible
-      ? Math.max(subtitleOffsetPx, 140)
-      : subtitleOffsetPx;
+    controlsVisible ? Math.max(subtitleOffsetPx, 148) : subtitleOffsetPx;
 
   return (
     <main
@@ -1258,6 +1260,7 @@ export default function App() {
           currentTimeSec={currentTimeSec}
           durationSec={durationSec}
           bufferedEndSec={bufferedEndSec}
+          onScrubActiveChange={setScrubbing}
           volume={volume}
           isMuted={isMuted}
           playbackSpeed={playbackSpeed}

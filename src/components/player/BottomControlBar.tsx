@@ -13,6 +13,8 @@ interface BottomControlBarProps {
   subtitlesOn: boolean;
   isFullscreen: boolean;
   onSeek: (targetSec: number) => void;
+  /** The user is dragging the timeline — the app keeps controls awake. */
+  onScrubActiveChange?: (active: boolean) => void;
   onVolumeMenu: () => void;
   onSubtitlesMenu: () => void;
   onSpeedMenu: () => void;
@@ -35,6 +37,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
   subtitlesOn,
   isFullscreen,
   onSeek,
+  onScrubActiveChange,
   onVolumeMenu,
   onSubtitlesMenu,
   onSpeedMenu,
@@ -60,6 +63,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
       onSeek(scrubPreview);
     }
     committedOnReleaseRef.current = false;
+    onScrubActiveChange?.(false);
     setScrubPreview(null);
   };
 
@@ -98,6 +102,9 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
               aria-label="Seek"
               onChange={(e) => {
                 // Preview only — the final seek happens on release.
+                if (!committedOnReleaseRef.current) {
+                  onScrubActiveChange?.(true);
+                }
                 committedOnReleaseRef.current = true;
                 setScrubPreview(Number(e.target.value));
               }}
@@ -105,6 +112,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
               onPointerCancel={commitSeek}
               onBlur={() => {
                 committedOnReleaseRef.current = false;
+                onScrubActiveChange?.(false);
                 setScrubPreview(null);
               }}
               className="cinema-slider min-h-[44px] w-full"
