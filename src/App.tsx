@@ -37,6 +37,7 @@ import { ChaptersSeekPanel } from './components/ChaptersSeekPanel';
 import { TokenInspectorCard } from './components/TokenInspectorCard';
 import { IdentityQuizOverlay } from './components/IdentityQuizOverlay';
 import { MicroFeedbackBadge } from './components/MicroFeedbackBadge';
+import { cuesToSrt, leavePlayer, readHandoff } from './utils/handoff';
 
 export default function App() {
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
@@ -45,11 +46,32 @@ export default function App() {
   const timelineTimerRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
+  // The film PETROS -ART handed over when its Play button was pressed, if any.
+  const [handoff] = useState(() => readHandoff());
+  const external = Boolean(handoff?.src);
+  const embedUrl = useMemo(() => {
+    if (!handoff?.src || !handoff.embed) return null;
+    const url = handoff.src;
+    const join = (params: string) => `${url}${url.includes('?') ? '&' : '?'}${params}`;
+    const youtube = url.includes('youtube.com/embed/');
+    const origin =
+      typeof window !== 'undefined' && /^https?:/.test(window.location.origin)
+        ? `&origin=${encodeURIComponent(window.location.origin)}`
+        : '';
+    return youtube ? join(`autoplay=1&playsinline=1&enablejsapi=1${origin}`) : join('autoplay=1');
+  }, [handoff]);
+
   // Catalog & local media override
   const [activeFilmId, setActiveFilmId] = useState<string>(DEMO_CINEMA_FILMS[0].id);
-  const [localVideoUrl, setLocalVideoUrl] = useState<string | null>(null);
-  const [localVideoName, setLocalVideoName] = useState<string | null>(null);
-  const [customSubtitleRaw, setCustomSubtitleRaw] = useState<string | null>(null);
+  const [localVideoUrl, setLocalVideoUrl] = useState<string | null>(() =>
+    handoff?.src && !handoff.embed ? handoff.src : null,
+  );
+  const [localVideoName, setLocalVideoName] = useState<string | null>(
+    () => handoff?.title ?? null,
+  );
+  const [customSubtitleRaw, setCustomSubtitleRaw] = useState<string | null>(() =>
+    handoff?.cues?.length ? cuesToSrt(handoff.cues) : null,
+  );
 
   const activeFilm = useMemo(
     () =>
@@ -59,8 +81,10 @@ export default function App() {
 
   // Playback state
   const [isPlaying, setIsPlaying] = useState(true);
-  const [currentTimeSec, setCurrentTimeSec] = useState(1.5);
-  const [durationSec, setDurationSec] = useState(activeFilm.identity.runtimeSec);
+  const [currentTimeSec, setCurrentTimeSec] = useState(handoff?.startAt ?? 1.5);
+  const [durationSec, setDurationSec] = useState(
+    () => handoff?.durationSec || (embedUrl ? 86400 : activeFilm.identity.runtimeSec),
+  );
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [volume, setVolume] = useState(0.85);
   const [isMuted, setIsMuted] = useState(false);
@@ -262,7 +286,7 @@ export default function App() {
       previousTimeRef.current = nextTimeSec;
       setCurrentTimeSec(nextTimeSec);
 
-      if (activeLayer === 'none' && isPlaying) {
+      if (!external && activeLayer === 'none' && isPlaying) {
         const triggered = findTriggeredQuizCue(
           activeFilm.quizQuestions,
           prevTimeSec,
@@ -279,7 +303,7 @@ export default function App() {
         }
       }
     },
-    [activeFilm.quizQuestions, activeLayer, completedQuizIds, isPlaying],
+    [activeFilm.quizQuestions, activeLayer, completedQuizIds, isPlaying, external],
   );
 
   const handleSeek = useCallback(
@@ -533,6 +557,7 @@ export default function App() {
       <CinemaCanvasLayer
         film={activeFilm}
         localVideoUrl={localVideoUrl}
+        embedUrl={embedUrl}
         isPlaying={isPlaying}
         currentTimeSec={currentTimeSec}
         durationSec={durationSec}
@@ -554,8 +579,19 @@ export default function App() {
         seekCommandRef={seekCommandRef}
       />
 
+      {/* A way back to the PETROS -ART page that opened this player */}
+      <button
+        type="button"
+        onClick={leavePlayer}
+        aria-label="Back to PETROS -ART"
+        className="fixed left-3 top-3 z-40 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[#D4AF6A]/60 bg-black/60 px-3.5 font-mono text-[11px] font-semibold tracking-[0.08em] text-[#F5EBD9] backdrop-blur-md transition active:scale-95"
+        style={{ top: 'max(12px, env(safe-area-inset-top))', left: 'max(12px, env(safe-area-inset-left))' }}
+      >
+        <span aria-hidden="true">←</span> PETROS -ART
+      </button>
+
       {/* Tap-stage to play/pause & briefly reveal ultra-thin playhead */}
-      {activeLayer === 'none' ? (
+      {activeLayer === 'none' && !embedUrl ? (
         <button
           type="button"
           aria-label={isPlaying ? 'Pause playback on canvas' : 'Resume playback on canvas'}

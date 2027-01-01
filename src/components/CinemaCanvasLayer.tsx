@@ -11,6 +11,8 @@ import { blendAmbientColor, sampleEdgeAmbientColor } from '../utils/ambientSampl
 interface CinemaCanvasLayerProps {
   film: CinemaFilm;
   localVideoUrl: string | null;
+  /** An embedded player (YouTube, Dailymotion, Archive) when the source is not a direct file. */
+  embedUrl?: string | null;
   isPlaying: boolean;
   currentTimeSec: number;
   durationSec: number;
@@ -36,6 +38,7 @@ interface CinemaCanvasLayerProps {
 export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
   film,
   localVideoUrl,
+  embedUrl = null,
   isPlaying,
   currentTimeSec,
   durationSec,
@@ -428,9 +431,17 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
         }}
       />
 
-      {/* Full-bleed Video / Procedural Cinema Frame */}
+      {/* Full-bleed Video / Embedded / Procedural Cinema Frame */}
       <div className="relative h-full w-full overflow-hidden">
-        {localVideoUrl ? (
+        {embedUrl ? (
+          <iframe
+            src={embedUrl}
+            title="Cinema player"
+            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+            allowFullScreen
+            className="h-full w-full border-0 bg-[#060608]"
+          />
+        ) : localVideoUrl ? (
           <video
             ref={videoRef}
             src={localVideoUrl}
