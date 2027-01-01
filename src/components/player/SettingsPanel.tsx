@@ -80,16 +80,24 @@ interface SettingsPanelProps {
 interface RowProps {
   label: string;
   value?: string;
+  detail?: string;
   onClick: () => void;
 }
 
-const Row: React.FC<RowProps> = ({ label, value, onClick }) => (
+const Row: React.FC<RowProps> = ({ label, value, detail, onClick }) => (
   <button
     type="button"
     onClick={onClick}
     className="glass-row glass-focus flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs"
   >
-    <span>{label}</span>
+    <span className="min-w-0">
+      <span className="block truncate">{label}</span>
+      {detail ? (
+        <span className="mt-0.5 block truncate text-[11px] font-normal text-zinc-400">
+          {detail}
+        </span>
+      ) : null}
+    </span>
     {value ? (
       <span className="font-timecode shrink-0 text-[11px] text-[#E2C17D]">{value}</span>
     ) : null}

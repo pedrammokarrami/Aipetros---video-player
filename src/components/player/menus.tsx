@@ -293,8 +293,7 @@ export const MoreMenu: React.FC<MoreMenuProps> = ({
       </GlassMenuSection>
     ) : null}
   </GlassMenu>
-  );
-};
+);
 
 interface TranscriptPanelProps {
   open: boolean;

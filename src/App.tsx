@@ -985,6 +985,7 @@ export default function App() {
 
       {activeMenu === 'speed' ? (
         <SpeedMenu
+          open
           playbackSpeed={playbackSpeed}
           onSelectSpeed={(speed) => {
             setPlaybackSpeed(speed);
