@@ -37,12 +37,13 @@ import { ChaptersSeekPanel } from './components/ChaptersSeekPanel';
 import { TokenInspectorCard } from './components/TokenInspectorCard';
 import { IdentityQuizOverlay } from './components/IdentityQuizOverlay';
 import { MicroFeedbackBadge } from './components/MicroFeedbackBadge';
-import { cuesToSrt, leavePlayer, readHandoff } from './utils/handoff';
+import { cuesToSrt, leavePlayer, readHandoff, savePosition } from './utils/handoff';
 
 export default function App() {
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const seekCommandRef = useRef<((targetSec: number) => void) | null>(null);
   const previousTimeRef = useRef(0);
+  const lastSavedSecondRef = useRef(-1);
   const timelineTimerRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
@@ -286,6 +287,15 @@ export default function App() {
       previousTimeRef.current = nextTimeSec;
       setCurrentTimeSec(nextTimeSec);
 
+      // Remember where the film is, so PETROS -ART continues from the same second.
+      if (handoff?.src) {
+        const second = Math.floor(nextTimeSec);
+        if (second !== lastSavedSecondRef.current) {
+          lastSavedSecondRef.current = second;
+          savePosition(handoff.src, nextTimeSec, durationSec);
+        }
+      }
+
       if (!external && activeLayer === 'none' && isPlaying) {
         const triggered = findTriggeredQuizCue(
           activeFilm.quizQuestions,
@@ -303,7 +313,7 @@ export default function App() {
         }
       }
     },
-    [activeFilm.quizQuestions, activeLayer, completedQuizIds, isPlaying, external],
+    [activeFilm.quizQuestions, activeLayer, completedQuizIds, isPlaying, external, handoff, durationSec],
   );
 
   const handleSeek = useCallback(
