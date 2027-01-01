@@ -4,7 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Minimize2, X } from 'lucide-react';
+import { Maximize2, Minimize2, X } from 'lucide-react';
 import { DEMO_CINEMA_FILMS } from './data/demoCinema';
 import type {
   ActiveControlLayer,
@@ -773,31 +773,34 @@ export default function App() {
         seekCommandRef={seekCommandRef}
       />
 
-      {/* Close the player and return where it was opened from */}
+      {/* Close the player and return where it was opened from (icon only) */}
       {!fullscreenControlsHidden ? (
         <button
           type="button"
           onClick={leavePlayer}
           aria-label="Close player"
-          className="glass-liquid glass-focus glass-enter fixed left-3 top-3 z-40 inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 text-[11px] font-semibold tracking-[0.08em] text-[#F5F4F0] transition active:scale-95"
+          className="glass-liquid glass-focus glass-enter fixed left-3 top-3 z-40 flex h-11 w-11 items-center justify-center rounded-full text-[#F5F4F0] transition active:scale-95"
           style={{ top: 'max(12px, env(safe-area-inset-top))', left: 'max(12px, env(safe-area-inset-left))' }}
         >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>بستن</span>
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       ) : null}
 
-      {/* Exit fullscreen — floating in the top-right corner while controls are awake */}
-      {isFullscreen && !fullscreenControlsHidden ? (
+      {/* Fullscreen toggle — floating in the top-right corner (enter / exit) */}
+      {!fullscreenControlsHidden ? (
         <GlassIconButton
-          label="Exit fullscreen"
+          label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
           onClick={() => {
             setActiveLayer('none');
             void handleToggleFullscreenOrClean();
           }}
-          className="glass-enter fixed right-3 top-3 z-40 rounded-full!"
+          className="glass-enter fixed right-3 top-3 rounded-full!"
         >
-          <Minimize2 className="h-4 w-4" aria-hidden="true" />
+          {isFullscreen ? (
+            <Minimize2 className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <Maximize2 className="h-4 w-4" aria-hidden="true" />
+          )}
         </GlassIconButton>
       ) : null}
 
