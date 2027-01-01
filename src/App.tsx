@@ -4,7 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minimize2, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { DEMO_CINEMA_FILMS } from './data/demoCinema';
 import type {
   ActiveControlLayer,
@@ -786,23 +786,7 @@ export default function App() {
         </button>
       ) : null}
 
-      {/* Fullscreen toggle — floating in the top-right corner (enter / exit) */}
-      {!fullscreenControlsHidden ? (
-        <GlassIconButton
-          label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-          onClick={() => {
-            setActiveLayer('none');
-            void handleToggleFullscreenOrClean();
-          }}
-          className="glass-enter fixed right-3 top-3 rounded-full!"
-        >
-          {isFullscreen ? (
-            <Minimize2 className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <Maximize2 className="h-4 w-4" aria-hidden="true" />
-          )}
-        </GlassIconButton>
-      ) : null}
+      {/* Fullscreen toggle lives in the standard bottom control bar */}
 
       {/* Tap-stage to play/pause & briefly reveal ultra-thin playhead */}
       {activeLayer === 'none' && !embedUrl ? (
@@ -832,6 +816,11 @@ export default function App() {
         currentTimeSec={currentTimeSec}
         durationSec={durationSec}
         visible={showTimeline && activeLayer === 'none' && !fullscreenControlsHidden}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={() => {
+          setActiveLayer('none');
+          void handleToggleFullscreenOrClean();
+        }}
         drawerOpen={sidePanelOpen}
         onSeek={(sec) => {
           handleSeek(sec);
