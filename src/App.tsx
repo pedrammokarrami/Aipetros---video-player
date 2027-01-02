@@ -4,6 +4,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Aperture, X } from 'lucide-react';
 import { DEMO_CINEMA_FILMS } from './data/demoCinema';
 import type {
   ActiveControlLayer,
@@ -1252,6 +1253,25 @@ export default function App() {
           onTogglePlay={togglePlay}
           onStepSeek={handleStepSeek}
         />
+      ) : null}
+
+      {/* One-tap floating menu button — always in the thumb zone, even with
+          the controls faded, so the menu never feels out of reach. */}
+      {!screenLocked ? (
+        <button
+          type="button"
+          onClick={() => (activeMenu === 'more' ? closeMenu() : openMenu('more'))}
+          aria-label={activeMenu === 'more' ? 'Close menu' : 'Open menu'}
+          data-testid="single-fab"
+          className="glass-liquid glass-focus fixed! right-4! bottom-4! z-40 flex h-14 w-14 items-center justify-center rounded-full text-[#F5F4F0] transition-transform duration-200 active:scale-90"
+          style={{ bottom: 'max(16px, calc(env(safe-area-inset-bottom) + 12px))' }}
+        >
+          {activeMenu === 'more' ? (
+            <X className="h-5 w-5" aria-hidden="true" />
+          ) : (
+            <Aperture className="h-5 w-5 text-[#E2C17D]" aria-hidden="true" />
+          )}
+        </button>
       ) : null}
 
       {/* Standard bottom control bar */}

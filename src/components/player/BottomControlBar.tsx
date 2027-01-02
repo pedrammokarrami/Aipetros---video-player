@@ -69,7 +69,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
 
   return (
     <div
-      className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-3"
+      className="fixed inset-x-0 bottom-0 z-20 flex justify-center pl-3 pr-[76px] md:px-3"
       style={{ bottom: 'max(10px, env(safe-area-inset-bottom))' }}
       data-testid="bottom-control-bar"
     >
