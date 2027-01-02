@@ -632,6 +632,8 @@ interface FilmInfoPanelProps {
   };
   /** Decoded dimensions of the active local file, when known. */
   videoInfo: { width: number; height: number } | null;
+  /** Rust core status: 'rust' when the WASM core drives policy. */
+  coreStatus?: string;
   onClose: () => void;
 }
 
@@ -644,6 +646,7 @@ export const FilmInfoPanel: React.FC<FilmInfoPanelProps> = ({
   film,
   engine,
   videoInfo,
+  coreStatus,
   onClose,
 }) => {
   if (!open) {
@@ -724,6 +727,16 @@ export const FilmInfoPanel: React.FC<FilmInfoPanelProps> = ({
                   {film.id === 'active-session'
                     ? `HTML5 media${engine.mseAvailable ? ' · MSE' : ''}${engine.webCodecsAvailable ? ' · WebCodecs' : ''}`
                     : 'Procedural demo renderer'}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-[#8a86a3]">Shared core</span>
+                <span className="font-timecode text-[#f2f0fa]">
+                  {coreStatus === 'rust'
+                    ? 'Rust · WASM active'
+                    : coreStatus === 'loading'
+                      ? 'Loading…'
+                      : 'TypeScript fallback'}
                 </span>
               </div>
             </div>

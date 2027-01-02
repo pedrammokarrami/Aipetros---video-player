@@ -1,0 +1,4 @@
+# Rust build artifacts
+/target
+# wasm-pack output (built in CI and committed to public/wasm by the workflow)
+/pkg

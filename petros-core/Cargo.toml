@@ -1,0 +1,22 @@
+[package]
+name = "petros-core"
+version = "0.1.0"
+edition = "2021"
+description = "AIPETROS shared playback core: playlist, playback policy, subtitles, device profile"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+name = "petros_core"
+
+[features]
+default = []
+# wasm-bindgen bindings, enabled only for the wasm build (wasm-pack --features wasm)
+wasm = ["wasm-bindgen"]
+
+[dependencies]
+wasm-bindgen = { version = "0.2", optional = true }
+
+[profile.release]
+opt-level = "z"
+lto = true

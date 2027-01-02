@@ -18,6 +18,7 @@ import type {
   SubtitleTrackOption,
 } from './types/player';
 import type { HandoffCue } from './utils/handoff';
+import type { DeviceResilienceProfile } from './types/player';
 import { findActiveCue, parseSubtitles } from './utils/subtitleParser';
 import {
   formatSmpteTimecode,
@@ -36,6 +37,11 @@ import { TokenInspectorCard } from './components/TokenInspectorCard';
 import { MicroFeedbackBadge } from './components/MicroFeedbackBadge';
 import { cuesToSrt, leavePlayer, readHandoff, savePosition } from './utils/handoff';
 import { probeCapabilities, type CapabilityReport } from './utils/mediaCapabilities';
+import {
+  deviceProfileFromCore,
+  loadCore,
+  type CoreStatus,
+} from './utils/coreEngine';
 import {
   DEFAULT_AI_CONFIG,
   AI_STORAGE_KEY,
@@ -361,7 +367,7 @@ export default function App() {
     return () => mq.removeEventListener('change', handler);
   }, []);
 
-  const resilience = useMemo(() => {
+  const resilienceTs = useMemo(() => {
     const nav = navigator as Navigator & { deviceMemory?: number };
     return getDeviceResilienceProfile({
       prefersReducedMotion,
@@ -370,6 +376,42 @@ export default function App() {
       deviceMemoryGb: nav.deviceMemory,
     });
   }, [prefersReducedMotion, lowSpecOverride]);
+
+  // Rust shared core (petros-core): when the WASM bridge is available it owns
+  // the device performance policy; otherwise the TypeScript fallback runs.
+  const [coreStatus, setCoreStatus] = useState<CoreStatus>('loading');
+  const [coreResilience, setCoreResilience] = useState<DeviceResilienceProfile | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    void deviceProfileFromCore(
+      navigator.hardwareConcurrency || 2,
+      nav.deviceMemory ?? 0,
+      prefersReducedMotion,
+      lowSpecOverride,
+    ).then((profile) => {
+      if (cancelled) {
+        return;
+      }
+      if (profile) {
+        setCoreStatus('rust');
+        setCoreResilience({
+          prefersReducedMotion: profile.prefersReducedMotion,
+          isLowSpecHardware: profile.isLowSpec,
+          shouldUseBlur: profile.shouldUseBlur,
+          shouldSampleAmbient: profile.shouldSampleAmbient,
+          maxFramingScale: profile.maxFramingScale,
+        });
+      } else {
+        setCoreStatus('fallback');
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [prefersReducedMotion, lowSpecOverride]);
+
+  const resilience = coreResilience ?? resilienceTs;
 
   // Persist the AI configuration locally (the user's own gateway settings).
   useEffect(() => {
@@ -1692,6 +1734,7 @@ export default function App() {
       <FilmInfoPanel
         open={activeMenu === 'info'}
         film={stageFilm}
+        coreStatus={coreStatus}
         engine={engine}
         videoInfo={videoInfo}
         onClose={closeMenu}
