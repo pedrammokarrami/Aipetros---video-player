@@ -102,7 +102,6 @@ impl Playlist {
         self.rebuild_order();
         true
     }
-
     /// Select an item by key; unknown keys are ignored.
     pub fn select(&mut self, key: &str) -> bool {
         match self.items.iter().position(|i| i.key == key) {
@@ -123,29 +122,26 @@ impl Playlist {
     }
 
     /// Enable deterministic shuffle with a seed (splitmix64 — no dependency).
+    /// The current item stays current and is placed first in the play order.
     pub fn enable_shuffle(&mut self, seed: u64) {
-        let mut rng = seed;
         let mut order: Vec<usize> = (0..self.items.len()).collect();
+        let mut rng = seed;
         // Fisher–Yates
         for i in (1..order.len()).rev() {
             rng = splitmix64(rng);
             let j = (rng % (i as u64 + 1)) as usize;
             order.swap(i, j);
         }
-        // Keep the currently playing item first in the shuffle order.
+        // Move the currently playing item to the front of the play order.
         if let Some(position) = order.iter().position(|&i| i == self.current) {
-            order.swap(0, position);
+            order.rotate_left(position);
         }
-        self.current = 0;
         self.order = Some(order);
     }
 
     pub fn disable_shuffle(&mut self) {
-        let current_key = self.current_key().map(|k| k.to_string());
         self.order = None;
-        if let Some(key) = current_key {
-            let _ = self.select(&key);
-        }
+        // `current` is an items index and was never touched by shuffling.
     }
 
     /// Advance according to the repeat policy.
@@ -162,19 +158,19 @@ impl Playlist {
         if self.items.is_empty() {
             return Step::Stop;
         }
-        let view = self.order.clone().unwrap_or_else(|| (0..self.items.len()).collect());
-        let view_position = self.current.min(view.len() - 1);
+        let view: Vec<usize> = self
+            .order
+            .clone()
+            .unwrap_or_else(|| (0..self.items.len()).collect());
+        // `current` is an items index; find where it sits in the play order.
+        let Some(view_position) = view.iter().position(|&i| i == self.current) else {
+            return Step::Stop;
+        };
         let next_view_position = view_position as isize + delta;
 
         if self.repeat == RepeatMode::All {
-            let wrapped = if next_view_position < 0 {
-                view.len() as isize - 1
-            } else if next_view_position >= view.len() as isize {
-                0
-            } else {
-                next_view_position
-            };
-            self.current = view[wrapped as usize];
+            let wrapped = next_view_position.rem_euclid(view.len() as isize) as usize;
+            self.current = view[wrapped];
             return Step::Play(self.current);
         }
 
@@ -185,20 +181,16 @@ impl Playlist {
         Step::Play(self.current)
     }
 
+    /// After structural changes: clamp `current` and, when shuffled, rebuild
+    /// the play order with the current item first.
     fn rebuild_order(&mut self) {
-        if let Some(order) = &mut self.order {
-            order.clear();
-            order.extend(0..self.items.len());
-            // Keep the current item first after structural changes.
-            if self.current >= self.items.len() {
-                self.current = self.items.len().saturating_sub(1);
-            }
-            if let Some(position) = order.iter().position(|&i| i == self.current) {
-                order.swap(0, position);
-            }
-            self.current = 0;
-        } else if self.current >= self.items.len() {
+        if self.current >= self.items.len() {
             self.current = self.items.len().saturating_sub(1);
+        }
+        if self.order.is_some() && !self.items.is_empty() {
+            let mut order: Vec<usize> = (0..self.items.len()).collect();
+            order.rotate_left(self.current);
+            self.order = Some(order);
         }
     }
 }

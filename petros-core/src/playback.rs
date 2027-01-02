@@ -159,7 +159,9 @@ mod tests {
     fn loop_b_jumps_back_to_a() {
         let mut s = PlaybackState::new(600.0);
         s.set_loop(Some(10.0), Some(20.0));
-        assert_eq!(s.on_time_update(19.9, 19.8), PlaybackDecision::None);
+        // Before B: the normal save policy applies (first report persists).
+        assert_eq!(s.on_time_update(19.9, 19.8), PlaybackDecision::Save(19.9));
+        // Crossing B: jump back to A takes priority.
         assert_eq!(s.on_time_update(20.1, 19.9), PlaybackDecision::SeekTo(10.0));
     }
 
@@ -167,6 +169,6 @@ mod tests {
     fn unordered_loop_points_are_ignored() {
         let mut s = PlaybackState::new(600.0);
         s.set_loop(Some(30.0), Some(10.0));
-        assert_eq!(s.on_time_update(40.0, 39.0), PlaybackDecision::None);
+        assert_eq!(s.on_time_update(40.0, 39.0), PlaybackDecision::Save(40.0));
     }
 }
