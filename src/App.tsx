@@ -1291,9 +1291,9 @@ export default function App() {
       ) : null}
 
       {/* The radial orbit menu — the signature AIPETROS control: one tap fans
-          out seven glass nodes from the thumb zone, even while the rest of the
-          UI is faded. */}
-      {!screenLocked ? (
+          out seven glass nodes from the thumb zone. In fullscreen cinema mode
+          it hides with the rest of the controls and returns on tap. */}
+      {!screenLocked && !uiHidden ? (
         <RadialOrbitMenu
           isOpen={radialOpen}
           isCleanDimmed={cleanModeDimmed}
