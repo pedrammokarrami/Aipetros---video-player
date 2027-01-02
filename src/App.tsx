@@ -4,7 +4,6 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Aperture, X } from 'lucide-react';
 import { DEMO_CINEMA_FILMS } from './data/demoCinema';
 import type {
   ActiveControlLayer,
@@ -30,6 +29,7 @@ import {
   type QuizEvaluation,
 } from './utils/quizEngine';
 import { CinemaCanvasLayer, type TrackControls } from './components/CinemaCanvasLayer';
+import { RadialOrbitMenu, type RadialActionId } from './components/RadialOrbitMenu';
 import { InteractiveSubtitleBar } from './components/InteractiveSubtitleBar';
 import { IdentityQuizOverlay } from './components/IdentityQuizOverlay';
 import { TokenInspectorCard } from './components/TokenInspectorCard';
@@ -292,6 +292,8 @@ export default function App() {
   // Menus & panels (replaces the old tabbed drawer)
   const [activeMenu, setActiveMenu] = useState<MenuId>('none');
   const [settingsPage, setSettingsPage] = useState<SettingsPage>('root');
+  // The signature radial orbit menu, anchored at the thumb zone.
+  const [radialOpen, setRadialOpen] = useState(false);
 
   // Interrupt layers: word inspector and شناسنامه quiz only.
   const [activeLayer, setActiveLayer] = useState<ActiveControlLayer>('none');
@@ -1029,6 +1031,39 @@ export default function App() {
     }
   }, [showFeedback]);
 
+  // Radial orbit actions → the focused menus and panels.
+  const handleRadialAction = useCallback(
+    (action: RadialActionId) => {
+      setRadialOpen(false);
+      switch (action) {
+        case 'identity':
+          handleTriggerQuiz();
+          return;
+        case 'studio':
+          setSettingsPage('video');
+          setActiveMenu('settings');
+          return;
+        case 'subtitles':
+          setActiveMenu('subtitles');
+          return;
+        case 'audio':
+          setSettingsPage('audio');
+          setActiveMenu('settings');
+          return;
+        case 'chapters':
+          setActiveMenu('chapters');
+          return;
+        case 'fullscreen':
+          void handleToggleFullscreen();
+          return;
+        case 'more':
+          setActiveMenu('more');
+          return;
+      }
+    },
+    [handleTriggerQuiz, handleToggleFullscreen],
+  );
+
   const handleUploadLocalSubtitle = useCallback(
     async (file: File) => {
       const text = await file.text();
@@ -1255,23 +1290,21 @@ export default function App() {
         />
       ) : null}
 
-      {/* One-tap floating menu button — always in the thumb zone, even with
-          the controls faded, so the menu never feels out of reach. */}
+      {/* The radial orbit menu — the signature AIPETROS control: one tap fans
+          out seven glass nodes from the thumb zone, even while the rest of the
+          UI is faded. */}
       {!screenLocked ? (
-        <button
-          type="button"
-          onClick={() => (activeMenu === 'more' ? closeMenu() : openMenu('more'))}
-          aria-label={activeMenu === 'more' ? 'Close menu' : 'Open menu'}
-          data-testid="single-fab"
-          className="glass-liquid glass-focus fixed! right-4! bottom-4! z-40 flex h-14 w-14 items-center justify-center rounded-full text-[#F5F4F0] transition-transform duration-200 active:scale-90"
-          style={{ bottom: 'max(16px, calc(env(safe-area-inset-bottom) + 12px))' }}
-        >
-          {activeMenu === 'more' ? (
-            <X className="h-5 w-5" aria-hidden="true" />
-          ) : (
-            <Aperture className="h-5 w-5 text-[#E2C17D]" aria-hidden="true" />
-          )}
-        </button>
+        <RadialOrbitMenu
+          isOpen={radialOpen}
+          isCleanDimmed={cleanModeDimmed}
+          isFullscreen={isFullscreen}
+          ambientColor={ambientColor}
+          useBlur={resilience.shouldUseBlur}
+          reducedMotion={resilience.prefersReducedMotion}
+          onToggle={() => setRadialOpen((v) => !v)}
+          onClose={() => setRadialOpen(false)}
+          onSelectAction={handleRadialAction}
+        />
       ) : null}
 
       {/* Standard bottom control bar */}
