@@ -189,7 +189,7 @@ export const GlassSlider: React.FC<GlassSliderProps> = ({
       onChange={(e) => onChange(Number(e.target.value))}
       className={`cinema-slider glass-focus w-full rounded-full ${className}`}
       style={{
-        background: `linear-gradient(to right, #d4af6a 0%, #e8cd8c ${percent}%, rgba(255,255,255,0.18) ${percent}%, rgba(255,255,255,0.18) 100%)`,
+        background: `linear-gradient(to right, #d4af6a 0%, #e8cd8c ${percent}%, rgba(24,28,36,0.16) ${percent}%, rgba(24,28,36,0.16) 100%)`,
       }}
     />
   );
@@ -297,7 +297,7 @@ export const GlassToast: React.FC<GlassToastProps> = ({ message, lowSpec }) => (
     className="pointer-events-none fixed top-5 left-1/2 z-50 -translate-x-1/2"
   >
     <div
-      className={`glass-toast-in flex items-center gap-2 rounded-full border border-white/15 px-4 py-2 text-xs font-medium tracking-wide text-[#F5F4F0] ${glassMaterialClass(
+      className={`glass-toast-in flex items-center gap-2 rounded-full border border-white/70 px-4 py-2 text-xs font-medium tracking-wide text-[#26282e] ${glassMaterialClass(
         'floating',
         lowSpec,
       )}`}

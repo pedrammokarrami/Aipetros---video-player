@@ -18,7 +18,7 @@ export const CenterTransport: React.FC<CenterTransportProps> = ({
       type="button"
       onClick={() => onStepSeek(-10)}
       aria-label="Back 10 seconds"
-      className="glass-crystal glass-focus pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full text-[#F5F4F0] transition-transform duration-200 active:scale-90"
+      className="glass-crystal glass-focus pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full text-[#26282e] transition-transform duration-200 active:scale-90"
     >
       <RotateCcw className="h-5 w-5" aria-hidden="true" />
     </button>
@@ -27,7 +27,7 @@ export const CenterTransport: React.FC<CenterTransportProps> = ({
       type="button"
       onClick={onTogglePlay}
       aria-label={isPlaying ? 'Pause' : 'Play'}
-      className="glass-liquid glass-focus pointer-events-auto flex h-[68px] w-[68px] items-center justify-center rounded-full text-[#F5F4F0] transition-transform duration-200 active:scale-90"
+      className="glass-liquid glass-focus pointer-events-auto flex h-[68px] w-[68px] items-center justify-center rounded-full text-[#26282e] transition-transform duration-200 active:scale-90"
     >
       {isPlaying ? (
         <Pause className="h-7 w-7 fill-current" aria-hidden="true" />
@@ -40,7 +40,7 @@ export const CenterTransport: React.FC<CenterTransportProps> = ({
       type="button"
       onClick={() => onStepSeek(10)}
       aria-label="Forward 10 seconds"
-      className="glass-crystal glass-focus pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full text-[#F5F4F0] transition-transform duration-200 active:scale-90"
+      className="glass-crystal glass-focus pointer-events-auto flex h-14 w-14 items-center justify-center rounded-full text-[#26282e] transition-transform duration-200 active:scale-90"
     >
       <RotateCw className="h-5 w-5" aria-hidden="true" />
     </button>

@@ -59,41 +59,41 @@ export const RadialOrbitMenu: React.FC<RadialOrbitMenuProps> = ({
       {
         id: 'identity',
         label: 'شناسنامه · Identity Quiz',
-        icon: <BookOpen className="h-4 w-4 text-[#E2C17D]" aria-hidden="true" />,
+        icon: <BookOpen className="h-4 w-4 text-[#8a6d1f]" aria-hidden="true" />,
       },
       {
         id: 'studio',
         label: 'Studio · Video & Effects',
-        icon: <SlidersHorizontal className="h-4 w-4 text-[#F5F4F0]" aria-hidden="true" />,
+        icon: <SlidersHorizontal className="h-4 w-4 text-[#26282e]" aria-hidden="true" />,
       },
       {
         id: 'subtitles',
         label: 'Subtitles & AI',
-        icon: <Captions className="h-4 w-4 text-[#F5F4F0]" aria-hidden="true" />,
+        icon: <Captions className="h-4 w-4 text-[#26282e]" aria-hidden="true" />,
       },
       {
         id: 'audio',
         label: 'Audio',
-        icon: <Volume2 className="h-4 w-4 text-[#F5F4F0]" aria-hidden="true" />,
+        icon: <Volume2 className="h-4 w-4 text-[#26282e]" aria-hidden="true" />,
       },
       {
         id: 'chapters',
         label: 'Chapters & Checkpoints',
-        icon: <Clock className="h-4 w-4 text-[#F5F4F0]" aria-hidden="true" />,
+        icon: <Clock className="h-4 w-4 text-[#26282e]" aria-hidden="true" />,
       },
       {
         id: 'fullscreen',
         label: isFullscreen ? 'Exit Fullscreen' : 'Fullscreen',
         icon: isFullscreen ? (
-          <Minimize2 className="h-4 w-4 text-[#F5F4F0]" aria-hidden="true" />
+          <Minimize2 className="h-4 w-4 text-[#26282e]" aria-hidden="true" />
         ) : (
-          <Maximize2 className="h-4 w-4 text-[#F5F4F0]" aria-hidden="true" />
+          <Maximize2 className="h-4 w-4 text-[#26282e]" aria-hidden="true" />
         ),
       },
       {
         id: 'more',
         label: 'More · Files & Tools',
-        icon: <MoreHorizontal className="h-4 w-4 text-[#F5F4F0]" aria-hidden="true" />,
+        icon: <MoreHorizontal className="h-4 w-4 text-[#26282e]" aria-hidden="true" />,
       },
     ],
     [isFullscreen],
@@ -175,7 +175,7 @@ export const RadialOrbitMenu: React.FC<RadialOrbitMenuProps> = ({
         {isOpen && activeItem ? (
           <div
             role="status"
-            className={`pointer-events-none glass-enter absolute right-0 bottom-[228px] rounded-xl px-3.5 py-2 text-xs font-medium tracking-wide text-[#F5F4F0] whitespace-nowrap transition-opacity duration-150 ${labelGlassClass}`}
+            className={`pointer-events-none glass-enter absolute right-0 bottom-[228px] rounded-xl px-3.5 py-2 text-xs font-medium tracking-wide text-[#26282e] whitespace-nowrap transition-opacity duration-150 ${labelGlassClass}`}
           >
             {activeItem.label}
           </div>
@@ -231,7 +231,7 @@ export const RadialOrbitMenu: React.FC<RadialOrbitMenuProps> = ({
                       : 'hover:scale-105 active:scale-95'
                   }`}
                   style={{
-                    backgroundImage: `radial-gradient(circle at 30% 30%, rgba(${ambientColor.r}, ${ambientColor.g}, ${ambientColor.b}, 0.22), transparent 72%)`,
+                    backgroundImage: `radial-gradient(circle at 30% 30%, rgba(${ambientColor.r}, ${ambientColor.g}, ${ambientColor.b}, 0.18), rgba(255, 255, 255, 0.4) 72%)`,
                   }}
                 >
                   {item.icon}
@@ -266,13 +266,13 @@ export const RadialOrbitMenu: React.FC<RadialOrbitMenuProps> = ({
                 : 'opacity-90 hover:scale-105 hover:opacity-100 active:scale-90'
           }`}
           style={{
-            backgroundImage: `radial-gradient(circle at 32% 28%, rgba(${ambientColor.r}, ${ambientColor.g}, ${ambientColor.b}, 0.28), rgba(12, 13, 17, 0.2) 75%)`,
+            backgroundImage: `radial-gradient(circle at 32% 28%, rgba(${ambientColor.r}, ${ambientColor.g}, ${ambientColor.b}, 0.22), rgba(255, 255, 255, 0.45) 75%)`,
           }}
         >
           {isOpen ? (
-            <X className="h-5 w-5 text-[#F5F4F0]" aria-hidden="true" />
+            <X className="h-5 w-5 text-[#26282e]" aria-hidden="true" />
           ) : (
-            <Aperture className="h-5 w-5 text-[#E2C17D]" aria-hidden="true" />
+            <Aperture className="h-5 w-5 text-[#8a6d1f]" aria-hidden="true" />
           )}
         </button>
       </div>

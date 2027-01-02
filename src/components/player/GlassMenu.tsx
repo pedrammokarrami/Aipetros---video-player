@@ -46,13 +46,13 @@ export const GlassMenu: React.FC<GlassMenuProps> = ({
           className="glass-menu-panel glass-floating glass-enter flex max-h-[45dvh] w-full max-w-[300px] flex-col overflow-hidden rounded-[20px]"
         >
           {title ? (
-            <div className="flex items-center justify-between border-b border-white/10 px-4 pb-2 pt-3">
-              <span className="text-xs font-semibold text-zinc-200">{title}</span>
+            <div className="flex items-center justify-between border-b border-black/10 px-4 pb-2 pt-3">
+              <span className="text-xs font-semibold text-[#3d4047]">{title}</span>
               <button
                 type="button"
                 aria-label={`Close ${title}`}
                 onClick={onClose}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-400 transition-colors hover:bg-white/10 hover:text-[#F5F4F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A]"
+                className="flex h-7 w-7 items-center justify-center rounded-lg text-[#7a7f89] transition-colors hover:bg-black/[0.06] hover:text-[#26282e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A]"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -94,12 +94,12 @@ export const GlassMenuItem: React.FC<GlassMenuItemProps> = ({
       selected ? 'glass-row-active' : ''
     } ${disabled ? 'glass-disabled' : ''}`}
   >
-    {icon ? <span className="shrink-0 text-zinc-400">{icon}</span> : null}
+    {icon ? <span className="shrink-0 text-[#7a7f89]">{icon}</span> : null}
     <span className="flex-1 truncate">{label}</span>
     {value ? (
-      <span className="shrink-0 font-timecode text-[11px] text-zinc-400">{value}</span>
+      <span className="shrink-0 font-timecode text-[11px] text-[#7a7f89]">{value}</span>
     ) : null}
-    {selected ? <Check className="h-3.5 w-3.5 shrink-0 text-[#E2C17D]" aria-hidden="true" /> : null}
+    {selected ? <Check className="h-3.5 w-3.5 shrink-0 text-[#8a6d1f]" aria-hidden="true" /> : null}
     {chevron && !selected ? (
       <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
     ) : null}

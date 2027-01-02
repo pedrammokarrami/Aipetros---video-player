@@ -1730,10 +1730,10 @@ export default function App() {
       {mediaError ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="glass-floating glass-enter w-full max-w-sm rounded-[22px] p-5">
-            <h3 className="font-editorial text-xl font-semibold text-[#F5F4F0]">
+            <h3 className="font-editorial text-xl font-semibold text-[#26282e]">
               {mediaError.title}
             </h3>
-            <p className="mt-2 text-xs leading-relaxed text-zinc-300">
+            <p className="mt-2 text-xs leading-relaxed text-[#4a4e57]">
               {mediaError.detail}
             </p>
             <div className="mt-5 flex items-center gap-2.5">
