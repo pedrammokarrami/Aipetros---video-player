@@ -100,13 +100,13 @@ const Row: React.FC<RowProps> = ({ label, value, detail, onClick }) => (
     <span className="min-w-0">
       <span className="block truncate">{label}</span>
       {detail ? (
-        <span className="mt-0.5 block truncate text-[11px] font-normal text-[#7a7f89]">
+        <span className="mt-0.5 block truncate text-[11px] font-normal text-[#8a86a3]">
           {detail}
         </span>
       ) : null}
     </span>
     {value ? (
-      <span className="font-timecode shrink-0 text-[11px] text-[#8a6d1f]">{value}</span>
+      <span className="font-timecode shrink-0 text-[11px] text-[#fdba74]">{value}</span>
     ) : null}
   </button>
 );
@@ -135,8 +135,8 @@ interface ToggleRowProps {
 const ToggleRow: React.FC<ToggleRowProps> = ({ label, detail, checked, onToggle }) => (
   <div className="glass-row flex items-center justify-between gap-3 px-3.5 py-2.5">
     <div className="min-w-0">
-      <p className="truncate text-xs font-medium text-[#3d4047]">{label}</p>
-      {detail ? <p className="mt-0.5 truncate text-[11px] text-[#7a7f89]">{detail}</p> : null}
+      <p className="truncate text-xs font-medium text-[#c6c2dd]">{label}</p>
+      {detail ? <p className="mt-0.5 truncate text-[11px] text-[#8a86a3]">{detail}</p> : null}
     </div>
     <GlassToggle label={`Toggle ${label}`} checked={checked} onToggle={onToggle} />
   </div>
@@ -155,8 +155,8 @@ interface SliderRowProps {
 const SliderRow: React.FC<SliderRowProps> = ({ label, display, min, max, step, value, onChange }) => (
   <div className="glass-row block px-3.5 py-2.5">
     <div className="mb-1.5 flex items-center justify-between text-xs">
-      <span className="font-medium text-[#3d4047]">{label}</span>
-      <span className="font-timecode text-[11px] text-[#4a4e57]">{display}</span>
+      <span className="font-medium text-[#c6c2dd]">{label}</span>
+      <span className="font-timecode text-[11px] text-[#aaa6c4]">{display}</span>
     </div>
     <GlassSlider label={label} min={min} max={max} step={step} value={value} onChange={onChange} />
   </div>
@@ -248,7 +248,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         className={`${glassMaterialClass('frosted')} glass-enter relative z-10 flex max-h-[70dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:bottom-0 md:right-0 md:m-4 md:max-h-none md:w-[380px] md:rounded-[22px]`}
       >
         {/* Header */}
-        <div className="flex items-center gap-2 border-b border-black/10 px-4 pb-3 pt-4">
+        <div className="flex items-center gap-2 border-b border-white/12 px-4 pb-3 pt-4">
           {page !== 'root' ? (
             <button
               type="button"
@@ -259,7 +259,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             </button>
           ) : null}
-          <h2 className="flex-1 text-sm font-semibold text-[#26282e]">
+          <h2 className="flex-1 text-sm font-semibold text-[#f2f0fa]">
             {PAGE_TITLES[page]}
           </h2>
           <button
@@ -442,7 +442,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     }
                     placeholder="https://your-server/v1"
                     aria-label="AI base URL"
-                    className="w-full rounded-lg border border-black/10 bg-white/70 px-2.5 py-2 text-xs text-[#26282e] placeholder:text-zinc-500 focus:border-[#D4AF6A] focus:outline-none"
+                    className="w-full rounded-lg border border-white/12 bg-black/30 px-2.5 py-2 text-xs text-[#f2f0fa] placeholder:text-zinc-500 focus:border-[#a78bfa] focus:outline-none"
                   />
                   <label htmlFor="ai-api-key" className="sr-only">
                     AI API key (optional)
@@ -456,7 +456,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     }
                     placeholder="API key (optional — keyless by default)"
                     aria-label="AI API key, optional"
-                    className="w-full rounded-lg border border-black/10 bg-white/70 px-2.5 py-2 text-xs text-[#26282e] placeholder:text-zinc-500 focus:border-[#D4AF6A] focus:outline-none"
+                    className="w-full rounded-lg border border-white/12 bg-black/30 px-2.5 py-2 text-xs text-[#f2f0fa] placeholder:text-zinc-500 focus:border-[#a78bfa] focus:outline-none"
                   />
                   <label htmlFor="ai-model" className="sr-only">
                     AI model
@@ -470,7 +470,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     }
                     placeholder="petros-auto"
                     aria-label="AI model"
-                    className="w-full rounded-lg border border-black/10 bg-white/70 px-2.5 py-2 text-xs text-[#26282e] placeholder:text-zinc-500 focus:border-[#D4AF6A] focus:outline-none"
+                    className="w-full rounded-lg border border-white/12 bg-black/30 px-2.5 py-2 text-xs text-[#f2f0fa] placeholder:text-zinc-500 focus:border-[#a78bfa] focus:outline-none"
                   />
                 </div>
                 <p className="px-1 text-[11px] leading-snug text-zinc-500">
@@ -512,7 +512,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
               <Section title="Sync">
                 <div className="glass-row flex items-center justify-between gap-3 px-3.5 py-2.5">
-                  <span className="text-xs font-medium text-[#3d4047]">Subtitle Delay</span>
+                  <span className="text-xs font-medium text-[#c6c2dd]">Subtitle Delay</span>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
@@ -522,7 +522,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     >
                       −
                     </button>
-                    <span className="font-timecode w-14 text-center text-[11px] text-[#4a4e57]">
+                    <span className="font-timecode w-14 text-center text-[11px] text-[#aaa6c4]">
                       {subtitleDelaySec > 0 ? '+' : ''}
                       {subtitleDelaySec.toFixed(1)}s
                     </span>

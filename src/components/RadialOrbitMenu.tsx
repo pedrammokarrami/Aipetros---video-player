@@ -59,7 +59,7 @@ export const RadialOrbitMenu: React.FC<RadialOrbitMenuProps> = ({
       {
         id: 'identity',
         label: 'شناسنامه · Identity Quiz',
-        icon: <BookOpen className="h-4 w-4 text-[#8a6d1f]" aria-hidden="true" />,
+        icon: <BookOpen className="h-4 w-4 text-[#fdba74]" aria-hidden="true" />,
       },
       {
         id: 'studio',
@@ -227,7 +227,7 @@ export const RadialOrbitMenu: React.FC<RadialOrbitMenuProps> = ({
                   }}
                   className={`group flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-200 glass-focus ${nodeGlassClass} ${
                     isHovered
-                      ? 'scale-110 border-[#D4AF6A]/65! bg-white/15!'
+                      ? 'scale-110 border-[#a78bfa]/70! bg-[#a78bfa]/20!'
                       : 'hover:scale-105 active:scale-95'
                   }`}
                   style={{
@@ -260,7 +260,7 @@ export const RadialOrbitMenu: React.FC<RadialOrbitMenuProps> = ({
           data-testid="single-fab"
           className={`glass-enter relative flex h-14 w-14 items-center justify-center rounded-full transition-all duration-200 glass-focus ${fabGlassClass} ${
             isOpen
-              ? 'scale-95 border-[#D4AF6A]/70!'
+              ? 'scale-95 border-[#a78bfa]/70!'
               : isCleanDimmed
                 ? 'opacity-45 hover:scale-105 hover:opacity-100'
                 : 'opacity-90 hover:scale-105 hover:opacity-100 active:scale-90'
@@ -272,7 +272,7 @@ export const RadialOrbitMenu: React.FC<RadialOrbitMenuProps> = ({
           {isOpen ? (
             <X className="h-5 w-5 text-[#26282e]" aria-hidden="true" />
           ) : (
-            <Aperture className="h-5 w-5 text-[#8a6d1f]" aria-hidden="true" />
+            <Aperture className="h-5 w-5 text-[#fdba74]" aria-hidden="true" />
           )}
         </button>
       </div>

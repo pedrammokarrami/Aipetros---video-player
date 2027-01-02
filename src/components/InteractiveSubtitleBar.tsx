@@ -55,7 +55,7 @@ export const InteractiveSubtitleBar: React.FC<InteractiveSubtitleBarProps> = ({
           }}
         >
           {cue.speaker ? (
-            <span className="mr-1.5 text-sm font-medium tracking-wide text-[#E2C17D]">
+            <span className="mr-1.5 text-sm font-medium tracking-wide text-[#fdba74]">
               {cue.speaker} ·
             </span>
           ) : null}
@@ -71,13 +71,13 @@ export const InteractiveSubtitleBar: React.FC<InteractiveSubtitleBarProps> = ({
                   type="button"
                   onClick={() => onSelectToken(token, cue)}
                   aria-label={`Inspect word ${token.word}`}
-                  className={`inline-block rounded px-[2px] py-0.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A] ${
+                  className={`inline-block rounded px-[2px] py-0.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a78bfa] ${
                     isSelected
-                      ? 'bg-[#D4AF6A]/25 text-[#F5F4F0]'
+                      ? 'bg-[#a78bfa]/30 text-white'
                       : 'hover:bg-white/15 active:bg-white/20'
                   } ${
                     hasCuratedNote
-                      ? 'underline decoration-[#D4AF6A]/65 decoration-1 underline-offset-4'
+                      ? 'underline decoration-[#a78bfa]/65 decoration-1 underline-offset-4'
                       : ''
                   }`}
                 >

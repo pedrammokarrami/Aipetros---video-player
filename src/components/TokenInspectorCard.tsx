@@ -88,23 +88,23 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="flex items-baseline gap-2.5">
-              <h2 className="font-editorial text-2xl font-semibold tracking-tight text-[#26282e]">
+              <h2 className="font-editorial text-2xl font-semibold tracking-tight text-[#f2f0fa]">
                 {annotation?.term ?? activeToken.word}
               </h2>
               {annotation?.pronunciation ? (
-                <span className="font-timecode text-xs text-[#7a7f89]">
+                <span className="font-timecode text-xs text-[#8a86a3]">
                   {annotation.pronunciation}
                 </span>
               ) : null}
             </div>
             {annotation?.translation &&
             annotation.translation !== annotation.term ? (
-              <p className="mt-0.5 text-sm font-medium text-[#8a6d1f]">
+              <p className="mt-0.5 text-sm font-medium text-[#fdba74]">
                 {annotation.translation}
               </p>
             ) : null}
             {!annotation && aiState.status === 'done' && aiState.translation ? (
-              <p className="mt-0.5 text-sm font-medium text-[#8a6d1f]">
+              <p className="mt-0.5 text-sm font-medium text-[#fdba74]">
                 {aiState.translation}
               </p>
             ) : null}
@@ -119,8 +119,8 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
 
         <div className="space-y-3 text-sm leading-relaxed">
           <div>
-            <p className="text-xs font-medium text-[#7a7f89]">Meaning</p>
-            <p dir="auto" className="mt-1 text-[#3d4047]">
+            <p className="text-xs font-medium text-[#8a86a3]">Meaning</p>
+            <p dir="auto" className="mt-1 text-[#c6c2dd]">
               {annotation?.meaning ??
                 (aiState.status === 'done' && aiState.meaning
                   ? aiState.meaning
@@ -129,7 +129,7 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
             {!annotation && onAskAi ? (
               <div className="mt-2">
                 {aiState.status === 'loading' ? (
-                  <p className="text-[11px] text-[#7a7f89]">Asking AI…</p>
+                  <p className="text-[11px] text-[#8a86a3]">Asking AI…</p>
                 ) : aiState.status === 'error' ? (
                   <p className="text-[11px] text-rose-300">
                     AI unavailable — check AI settings in Subtitle Settings.
@@ -140,7 +140,7 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
                     onClick={askAi}
                     className="glass-pill glass-focus px-3 text-[11px] font-medium"
                   >
-                    <Sparkles className="mr-1 inline h-3 w-3 text-[#8a6d1f]" aria-hidden="true" />
+                    <Sparkles className="mr-1 inline h-3 w-3 text-[#fdba74]" aria-hidden="true" />
                     Ask AI
                   </button>
                 ) : null}
@@ -149,18 +149,18 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
           </div>
 
           <div>
-            <p className="text-xs font-medium text-[#7a7f89]">Scene & Context</p>
-            <p className="mt-1 text-[#4a4e57]">
+            <p className="text-xs font-medium text-[#8a86a3]">Scene & Context</p>
+            <p className="mt-1 text-[#aaa6c4]">
               {annotation?.sceneContext ?? cue.text}
             </p>
           </div>
 
           {annotation?.castNote ? (
-            <p className="text-xs text-[#7a7f89]">
+            <p className="text-xs text-[#8a86a3]">
               {annotation.castNote} · Cue {formatSmpteTimecode(cue.startSec)}
             </p>
           ) : (
-            <p className="font-timecode text-xs text-[#7a7f89]">
+            <p className="font-timecode text-xs text-[#8a86a3]">
               Cue {formatSmpteTimecode(cue.startSec)} –{' '}
               {formatSmpteTimecode(cue.endSec)}
             </p>
@@ -173,7 +173,7 @@ export const TokenInspectorCard: React.FC<TokenInspectorCardProps> = ({
             onClick={() => onJumpToCue(cue.startSec)}
             className="flex-1"
           >
-            <Clock className="h-3.5 w-3.5 text-[#8a6d1f]" aria-hidden="true" />
+            <Clock className="h-3.5 w-3.5 text-[#fdba74]" aria-hidden="true" />
             <span className="whitespace-nowrap">
               Jump to {formatSmpteTimecode(cue.startSec)}
             </span>

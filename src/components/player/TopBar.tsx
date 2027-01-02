@@ -32,12 +32,12 @@ export const TopBar: React.FC<TopBarProps> = ({
       type="button"
       onClick={onClose}
       aria-label="Close player"
-      className="glass-liquid glass-focus pointer-events-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#26282e] transition active:scale-95"
+      className="glass-liquid glass-focus pointer-events-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#f2f0fa] transition active:scale-95"
     >
       <X className="h-4 w-4" aria-hidden="true" />
     </button>
 
-    <h1 className="glass-smoked pointer-events-auto min-w-0 truncate rounded-full px-4 py-1.5 text-xs font-semibold tracking-wide text-[#26282e]">
+    <h1 className="glass-smoked pointer-events-auto min-w-0 truncate rounded-full px-4 py-1.5 text-xs font-semibold tracking-wide text-[#f2f0fa]">
       {title}
     </h1>
 
@@ -47,7 +47,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           type="button"
           onClick={onToggleFullscreen}
           aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-          className="glass-smoked glass-focus flex h-10 w-10 items-center justify-center rounded-full text-[#3d4047] transition active:scale-95"
+          className="glass-smoked glass-focus flex h-10 w-10 items-center justify-center rounded-full text-[#c6c2dd] transition active:scale-95"
         >
           {isFullscreen ? (
             <Minimize className="h-4 w-4" aria-hidden="true" />
@@ -60,7 +60,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         type="button"
         onClick={onMore}
         aria-label="More options"
-        className="glass-smoked glass-focus flex h-10 w-10 items-center justify-center rounded-full text-[#3d4047] transition active:scale-95"
+        className="glass-smoked glass-focus flex h-10 w-10 items-center justify-center rounded-full text-[#c6c2dd] transition active:scale-95"
       >
         <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
       </button>

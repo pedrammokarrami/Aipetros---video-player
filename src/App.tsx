@@ -1178,7 +1178,7 @@ export default function App() {
   return (
     <main
       ref={stageContainerRef}
-      className="relative h-screen w-screen overflow-hidden bg-[#060608] select-none"
+      className="relative h-screen w-screen overflow-hidden bg-[#080612] select-none"
       data-active-menu={activeMenu}
       data-playing={isPlaying ? 'true' : 'false'}
       data-controls={controlsVisible ? 'visible' : 'hidden'}

@@ -77,7 +77,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
         {/* Row 1 — elapsed · scrubber (buffered + drag preview) · remaining */}
         <div className="relative flex items-center gap-3">
           <span
-            className="font-timecode shrink-0 text-[11px] tabular-nums text-[#4a4e57]"
+            className="font-timecode shrink-0 text-[11px] tabular-nums text-[#aaa6c4]"
             data-testid="timecode-display"
           >
             {formatSmpteTimecode(currentTimeSec)}
@@ -85,7 +85,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
           <div className="relative min-w-0 flex-1">
             {scrubPreview !== null ? (
               <span
-                className="font-timecode pointer-events-none absolute bottom-[26px] z-10 -translate-x-1/2 rounded-lg border border-black/10 bg-white/90 px-2 py-1 text-[11px] text-[#8a6d1f]"
+                className="font-timecode pointer-events-none absolute bottom-[26px] z-10 -translate-x-1/2 rounded-lg border border-white/15 bg-[#17142a]/90 px-2 py-1 text-[11px] text-[#fdba74]"
                 style={{
                   left: `${Math.min(94, Math.max(6, (scrubPreview / (durationSec || 1)) * 100))}%`,
                 }}
@@ -117,11 +117,11 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
               }}
               className="cinema-slider min-h-[44px] w-full"
               style={{
-                background: `linear-gradient(to right, #D4AF6A 0%, #E8CD8C ${playedPercent}%, rgba(24,28,36,0.28) ${playedPercent}%, rgba(24,28,36,0.28) ${bufferedPercent}%, rgba(24,28,36,0.12) ${bufferedPercent}%, rgba(24,28,36,0.12) 100%)`,
+                background: `linear-gradient(to right, #a78bfa 0%, #fb923c ${playedPercent}%, rgba(255,255,255,0.3) ${playedPercent}%, rgba(255,255,255,0.3) ${bufferedPercent}%, rgba(255,255,255,0.12) ${bufferedPercent}%, rgba(255,255,255,0.12) 100%)`,
               }}
             />
           </div>
-          <span className="font-timecode shrink-0 text-[11px] tabular-nums text-[#7a7f89]">
+          <span className="font-timecode shrink-0 text-[11px] tabular-nums text-[#8a86a3]">
             −{formatSmpteTimecode(remaining)}
           </span>
         </div>
@@ -147,7 +147,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
               aria-label="Subtitles"
               aria-pressed={subtitlesOn}
               className={`glass-icon-btn glass-focus h-11 w-11 rounded-full ${
-                subtitlesOn ? 'text-[#8a6d1f]!' : ''
+                subtitlesOn ? 'text-[#fdba74]!' : ''
               }`}
             >
               <Captions className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -160,7 +160,7 @@ export const BottomControlBar: React.FC<BottomControlBarProps> = ({
               onClick={onSpeedMenu}
               aria-label={`Playback speed ${playbackSpeed}x`}
               className={`glass-icon-btn glass-focus font-timecode h-11 min-w-[52px] rounded-full px-2 text-xs font-semibold ${
-                playbackSpeed !== 1 ? 'text-[#8a6d1f]!' : ''
+                playbackSpeed !== 1 ? 'text-[#fdba74]!' : ''
               }`}
             >
               {playbackSpeed}×

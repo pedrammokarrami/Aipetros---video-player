@@ -423,10 +423,10 @@ export const TranscriptPanel: React.FC<TranscriptPanelProps> = ({
         className="glass-scrim absolute inset-0 cursor-default"
       />
       <div className="glass-frosted glass-enter relative z-10 flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:max-h-none md:w-[400px] md:rounded-[22px] landscape:max-h-[92dvh] landscape:m-3 landscape:w-[400px] landscape:rounded-[22px]">
-        <div className="flex items-center justify-between border-b border-black/10 px-5 pb-3 pt-4">
+        <div className="flex items-center justify-between border-b border-white/12 px-5 pb-3 pt-4">
           <div>
-            <h2 className="text-sm font-semibold text-[#26282e]">Transcript</h2>
-            <p className="mt-0.5 text-[11px] text-[#7a7f89]">
+            <h2 className="text-sm font-semibold text-[#f2f0fa]">Transcript</h2>
+            <p className="mt-0.5 text-[11px] text-[#8a86a3]">
               {cues.length} cues · tap a word to inspect it
             </p>
           </div>
@@ -455,7 +455,7 @@ export const TranscriptPanel: React.FC<TranscriptPanelProps> = ({
 
         <div className="drawer-scroll flex-1 space-y-2 overflow-y-auto px-4 py-4">
           {filtered.length === 0 ? (
-            <p className="py-6 text-center text-xs text-[#7a7f89]">
+            <p className="py-6 text-center text-xs text-[#8a86a3]">
               No matching subtitle cues found.
             </p>
           ) : (
@@ -472,21 +472,21 @@ export const TranscriptPanel: React.FC<TranscriptPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onJump(cue.startSec)}
-                      className="font-timecode text-[11px] font-medium text-[#8a6d1f] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A]"
+                      className="font-timecode text-[11px] font-medium text-[#fdba74] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a78bfa]"
                     >
                       {formatSmpteTimecode(cue.startSec)}
                     </button>
                     {cue.speaker ? (
-                      <span className="text-[11px] text-[#7a7f89]">{cue.speaker}</span>
+                      <span className="text-[11px] text-[#8a86a3]">{cue.speaker}</span>
                     ) : null}
                   </div>
-                  <p className="text-xs leading-relaxed text-[#3d4047]">
+                  <p className="text-xs leading-relaxed text-[#c6c2dd]">
                     {cue.tokens.map((token, i) => (
                       <React.Fragment key={token.id}>
                         <button
                           type="button"
                           onClick={() => onInspectToken(token, cue)}
-                          className="rounded px-0.5 transition-colors hover:bg-black/[0.07] hover:text-[#26282e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF6A]"
+                          className="rounded px-0.5 transition-colors hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a78bfa]"
                         >
                           {token.raw}
                         </button>
@@ -538,8 +538,8 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
         className="glass-scrim absolute inset-0 cursor-default"
       />
       <div className="glass-frosted glass-enter relative z-10 flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:max-h-none md:w-[380px] md:rounded-[22px] landscape:max-h-[92dvh] landscape:m-3 landscape:w-[380px] landscape:rounded-[22px]">
-        <div className="flex items-center justify-between border-b border-black/10 px-5 pb-3 pt-4">
-          <h2 className="text-sm font-semibold text-[#26282e]">Chapters</h2>
+        <div className="flex items-center justify-between border-b border-white/12 px-5 pb-3 pt-4">
+          <h2 className="text-sm font-semibold text-[#f2f0fa]">Chapters</h2>
           <button
             type="button"
             onClick={onClose}
@@ -555,7 +555,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
         <div className="drawer-scroll flex-1 space-y-5 overflow-y-auto px-5 py-4">
           {quizQuestions.length > 0 ? (
             <section className="space-y-2">
-              <h3 className="text-xs font-semibold text-[#4a4e57]">
+              <h3 className="text-xs font-semibold text-[#aaa6c4]">
                 شناسنامه Interactive Checkpoints
               </h3>
               {quizQuestions.map((q) => {
@@ -568,14 +568,14 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                     className="glass-row glass-focus flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-[#3d4047]">{q.category}</p>
-                      <p className="font-timecode mt-0.5 text-[11px] text-[#7a7f89]">
+                      <p className="truncate font-medium text-[#c6c2dd]">{q.category}</p>
+                      <p className="font-timecode mt-0.5 text-[11px] text-[#8a86a3]">
                         Cue {formatSmpteTimecode(q.triggerSec)}
                       </p>
                     </div>
                     <span
                       className={`shrink-0 text-[11px] font-medium ${
-                        done ? 'text-emerald-400' : 'text-[#8a6d1f]'
+                        done ? 'text-emerald-400' : 'text-[#fdba74]'
                       }`}
                     >
                       {done ? 'Completed' : 'Test Now'}
@@ -587,7 +587,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
           ) : null}
 
           <section className="space-y-2">
-            <h3 className="text-xs font-semibold text-[#4a4e57]">Dialogue Chapters</h3>
+            <h3 className="text-xs font-semibold text-[#aaa6c4]">Dialogue Chapters</h3>
             {cues.length === 0 ? (
               <p className="py-4 text-center text-xs text-zinc-500">
                 No dialogue chapters for this media.
@@ -607,7 +607,7 @@ export const ChaptersPanel: React.FC<ChaptersPanelProps> = ({
                     }`}
                   >
                     <span className="line-clamp-2 leading-relaxed">{cue.text}</span>
-                    <span className="font-timecode shrink-0 text-[11px] text-[#8a6d1f]">
+                    <span className="font-timecode shrink-0 text-[11px] text-[#fdba74]">
                       {formatSmpteTimecode(cue.startSec)}
                     </span>
                   </button>
@@ -658,8 +658,8 @@ export const FilmInfoPanel: React.FC<FilmInfoPanelProps> = ({
         className="glass-scrim absolute inset-0 cursor-default"
       />
       <div className="glass-frosted glass-enter relative z-10 flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:max-h-none md:w-[380px] md:rounded-[22px] landscape:max-h-[92dvh] landscape:m-3 landscape:w-[380px] landscape:rounded-[22px]">
-        <div className="flex items-center justify-between border-b border-black/10 px-5 pb-3 pt-4">
-          <p className="text-xs font-medium text-[#8a6d1f]">
+        <div className="flex items-center justify-between border-b border-white/12 px-5 pb-3 pt-4">
+          <p className="text-xs font-medium text-[#fdba74]">
             شناسنامه · Film Identity Card
           </p>
           <button
@@ -676,15 +676,15 @@ export const FilmInfoPanel: React.FC<FilmInfoPanelProps> = ({
 
         <div className="drawer-scroll flex-1 space-y-4 overflow-y-auto px-5 py-5">
           <div>
-            <h2 className="font-editorial text-2xl font-semibold text-[#26282e]">
+            <h2 className="font-editorial text-2xl font-semibold text-[#f2f0fa]">
               {film.identity.title}
             </h2>
-            <p className="mt-0.5 text-xs text-[#7a7f89]">
+            <p className="mt-0.5 text-xs text-[#8a86a3]">
               {film.identity.nativeTitle} · {film.identity.origin}
             </p>
           </div>
 
-          <div className="space-y-2 border-y border-black/10 py-3.5 text-xs">
+          <div className="space-y-2 border-y border-white/12 py-3.5 text-xs">
             {[
               ['Director', film.identity.director],
               ['Cinematography', film.identity.cinematographer],
@@ -692,25 +692,25 @@ export const FilmInfoPanel: React.FC<FilmInfoPanelProps> = ({
               ['Color Mastering', film.identity.colorProfile],
             ].map(([label, value]) => (
               <div key={label} className="flex justify-between gap-4">
-                <span className="text-[#7a7f89]">{label}</span>
-                <span className="font-medium text-[#26282e]">{value}</span>
+                <span className="text-[#8a86a3]">{label}</span>
+                <span className="font-medium text-[#f2f0fa]">{value}</span>
               </div>
             ))}
           </div>
 
-          <div className="space-y-2 text-xs leading-relaxed text-[#4a4e57]">
+          <div className="space-y-2 text-xs leading-relaxed text-[#aaa6c4]">
             <p>{film.identity.synopsis}</p>
-            <p className="text-[#7a7f89]">{film.identity.productionNote}</p>
+            <p className="text-[#8a86a3]">{film.identity.productionNote}</p>
           </div>
 
-          <div className="space-y-2 border-t border-black/10 pt-4">
+          <div className="space-y-2 border-t border-white/12 pt-4">
             <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-zinc-500">
               Playback Engine · this browser
             </p>
             <div className="space-y-2 text-xs">
               <div className="flex justify-between gap-4">
-                <span className="text-[#7a7f89]">Source resolution</span>
-                <span className="font-timecode text-[#26282e]">
+                <span className="text-[#8a86a3]">Source resolution</span>
+                <span className="font-timecode text-[#f2f0fa]">
                   {film.id === 'active-session'
                     ? videoInfo
                       ? `${videoInfo.width} × ${videoInfo.height}`
@@ -719,8 +719,8 @@ export const FilmInfoPanel: React.FC<FilmInfoPanelProps> = ({
                 </span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-[#7a7f89]">Engine</span>
-                <span className="font-timecode text-[#26282e]">
+                <span className="text-[#8a86a3]">Engine</span>
+                <span className="font-timecode text-[#f2f0fa]">
                   {film.id === 'active-session'
                     ? `HTML5 media${engine.mseAvailable ? ' · MSE' : ''}${engine.webCodecsAvailable ? ' · WebCodecs' : ''}`
                     : 'Procedural demo renderer'}
@@ -731,10 +731,10 @@ export const FilmInfoPanel: React.FC<FilmInfoPanelProps> = ({
               {engine.rows.map((row) => (
                 <div
                   key={row.label}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-black/[0.06] bg-white/50 px-3 py-1.5 text-[11px]"
+                  className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[11px]"
                 >
-                  <span className="truncate text-[#4a4e57]">{row.label}</span>
-                  <span className="font-timecode shrink-0 text-[#7a7f89]">
+                  <span className="truncate text-[#aaa6c4]">{row.label}</span>
+                  <span className="font-timecode shrink-0 text-[#8a86a3]">
                     {supportGlyph(row.direct)}
                     <span className="mx-1 text-zinc-600">/</span>
                     MSE {supportGlyph(row.mse)}
@@ -784,10 +784,10 @@ export const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
         className="glass-scrim absolute inset-0 cursor-default"
       />
       <div className="glass-frosted glass-enter relative z-10 flex max-h-[60dvh] w-full flex-col overflow-hidden rounded-t-[28px] md:max-h-none md:w-[380px] md:rounded-[22px] landscape:max-h-[92dvh] landscape:m-3 landscape:w-[380px] landscape:rounded-[22px]">
-        <div className="flex items-center justify-between border-b border-black/10 px-5 pb-3 pt-4">
+        <div className="flex items-center justify-between border-b border-white/12 px-5 pb-3 pt-4">
           <div>
-            <h2 className="text-sm font-semibold text-[#26282e]">Playlist</h2>
-            <p className="mt-0.5 text-[11px] text-[#7a7f89]">
+            <h2 className="text-sm font-semibold text-[#f2f0fa]">Playlist</h2>
+            <p className="mt-0.5 text-[11px] text-[#8a86a3]">
               Playback continues down this queue
             </p>
           </div>
@@ -818,8 +818,8 @@ export const PlaylistPanel: React.FC<PlaylistPanelProps> = ({
                   onClick={() => onPlay(item.key)}
                   className="min-w-0 flex-1 text-left text-xs"
                 >
-                  <p className="truncate font-medium text-[#3d4047]">{item.name}</p>
-                  <p className="mt-0.5 text-[11px] text-[#7a7f89]">
+                  <p className="truncate font-medium text-[#c6c2dd]">{item.name}</p>
+                  <p className="mt-0.5 text-[11px] text-[#8a86a3]">
                     {isCurrent ? 'Now playing' : item.kind === 'demo' ? 'Demo reel' : 'Local file'}
                   </p>
                 </button>

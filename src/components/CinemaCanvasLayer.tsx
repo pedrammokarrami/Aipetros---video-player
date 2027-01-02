@@ -365,7 +365,7 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
       const img = posterImageRef.current;
 
       ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = '#060608';
+      ctx.fillStyle = '#080612';
       ctx.fillRect(0, 0, w, h);
 
       if (img && img.complete && img.naturalWidth > 0) {
@@ -578,7 +578,7 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
 
   return (
     <div
-      className="absolute inset-0 overflow-hidden bg-[#060608]"
+      className="absolute inset-0 overflow-hidden bg-[#080612]"
       data-testid="cinema-stage"
       data-framing={framingPreset}
       data-ambient={ambientGlowEnabled ? 'on' : 'off'}
@@ -602,7 +602,7 @@ export const CinemaCanvasLayer: React.FC<CinemaCanvasLayerProps> = ({
             title="Cinema player"
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
             allowFullScreen
-            className="h-full w-full border-0 bg-[#060608]"
+            className="h-full w-full border-0 bg-[#080612]"
           />
         ) : localVideoUrl ? (
           <video

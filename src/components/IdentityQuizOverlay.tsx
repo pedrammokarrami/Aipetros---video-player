@@ -65,13 +65,13 @@ export const IdentityQuizOverlay: React.FC<IdentityQuizOverlayProps> = ({
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium tracking-wide text-[#8a6d1f]">
+            <p className="text-xs font-medium tracking-wide text-[#fdba74]">
               شناسنامه Check · {question.category}
             </p>
-            <h2 className="font-editorial mt-1 text-2xl font-semibold text-[#26282e]">
+            <h2 className="font-editorial mt-1 text-2xl font-semibold text-[#f2f0fa]">
               {identity.title}
             </h2>
-            <p className="mt-0.5 text-xs text-[#7a7f89]">
+            <p className="mt-0.5 text-xs text-[#8a86a3]">
               {identity.nativeTitle} · Directed by {identity.director} ({identity.year})
             </p>
           </div>
@@ -83,7 +83,7 @@ export const IdentityQuizOverlay: React.FC<IdentityQuizOverlayProps> = ({
 
         <div className="my-4 h-px bg-white/10" />
 
-        <p className="text-base font-medium leading-relaxed text-[#26282e]">
+        <p className="text-base font-medium leading-relaxed text-[#f2f0fa]">
           {question.prompt}
         </p>
 
@@ -97,10 +97,10 @@ export const IdentityQuizOverlay: React.FC<IdentityQuizOverlayProps> = ({
             if (evaluation) {
               if (isCorrectOption) {
                 optionClasses =
-                  'glass-row border-emerald-400/55! bg-emerald-500/15! text-[#26282e]!';
+                  'glass-row border-emerald-400/55! bg-emerald-500/15! text-[#f2f0fa]!';
               } else if (isSelected && !evaluation.isCorrect) {
                 optionClasses =
-                  'glass-row border-rose-400/55! bg-rose-500/15! text-[#3d4047]!';
+                  'glass-row border-rose-400/55! bg-rose-500/15! text-[#c6c2dd]!';
               } else {
                 optionClasses = 'glass-row opacity-60';
               }
@@ -139,12 +139,12 @@ export const IdentityQuizOverlay: React.FC<IdentityQuizOverlayProps> = ({
             <div>
               <p
                 className={`text-xs font-semibold ${
-                  evaluation.isCorrect ? 'text-emerald-300' : 'text-[#8a6d1f]'
+                  evaluation.isCorrect ? 'text-emerald-300' : 'text-[#fdba74]'
                 }`}
               >
                 {evaluation.isCorrect ? 'Verified against Identity Card' : 'Identity Card Note'}
               </p>
-              <p className="mt-1 leading-relaxed text-[#4a4e57]">
+              <p className="mt-1 leading-relaxed text-[#aaa6c4]">
                 {evaluation.explanation}
               </p>
             </div>
@@ -158,7 +158,7 @@ export const IdentityQuizOverlay: React.FC<IdentityQuizOverlayProps> = ({
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </GlassButton>
           ) : (
-            <span className="text-xs text-[#7a7f89]">
+            <span className="text-xs text-[#8a86a3]">
               Playback softly paused
             </span>
           )}
